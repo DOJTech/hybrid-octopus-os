@@ -1,0 +1,12 @@
+{
+  "name": "hybrid-octopus-os",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hybrid Octopus OS, the Trust Kernel, deployed on Netlify with a real Supabase backend.",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.45.4"
+  }
+}
