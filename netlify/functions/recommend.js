@@ -1,4 +1,4 @@
-const { requireUser, callClaude, checkRateLimit, getRecentMemory, languageInstruction, json } = require('./_common');
+const { requireUser, callClaude, checkRateLimit, getRecentMemory, languageInstruction, parseJsonLoose, json } = require('./_common');
 
 exports.handler = async function (event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'method_not_allowed' });
@@ -37,7 +37,7 @@ exports.handler = async function (event) {
 
   try {
     const clean = await callClaude(prompt, 950);
-    const parsed = JSON.parse(clean);
+    const parsed = parseJsonLoose(clean);
     ['reasoning', 'evidence', 'risks', 'alternatives', 'memoryApplied'].forEach(function (k) {
       if (!Array.isArray(parsed[k])) parsed[k] = [];
     });

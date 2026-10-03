@@ -1,4 +1,4 @@
-const { requireUser, callClaude, checkRateLimit, languageInstruction, json } = require('./_common');
+const { requireUser, callClaude, checkRateLimit, languageInstruction, parseJsonLoose, json } = require('./_common');
 
 // This function generates a genuinely live, non-templated plan of concrete
 // steps for the approved recommendation. It does NOT itself send emails,
@@ -32,7 +32,7 @@ exports.handler = async function (event) {
 
   try {
     const clean = await callClaude(prompt, 500);
-    const parsed = JSON.parse(clean);
+    const parsed = parseJsonLoose(clean);
     if (!Array.isArray(parsed.steps) || !parsed.steps.length) throw new Error('no steps returned');
     return json(200, { steps: parsed.steps });
   } catch (err) {

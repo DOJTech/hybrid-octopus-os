@@ -1,4 +1,4 @@
-const { requireUser, callClaude, checkRateLimit, languageInstruction, json } = require('./_common');
+const { requireUser, callClaude, checkRateLimit, languageInstruction, parseJsonLoose, json } = require('./_common');
 
 const KNOWN_DOMAINS = ['business', 'research', 'product', 'career', 'data', 'general'];
 const KNOWN_CAPS = ['reasoning', 'research', 'webIntelligence', 'analysis', 'creation', 'automation', 'planning', 'verification'];
@@ -39,7 +39,7 @@ exports.handler = async function (event) {
 
   try {
     const clean = await callClaude(prompt, 1050);
-    const parsed = JSON.parse(clean);
+    const parsed = parseJsonLoose(clean);
     if (!KNOWN_DOMAINS.includes(parsed.domain)) parsed.domain = 'general';
     parsed.capabilities = (Array.isArray(parsed.capabilities) ? parsed.capabilities : []).filter(function (c) { return KNOWN_CAPS.includes(c); });
     if (!parsed.capabilities.length) parsed.capabilities = ['reasoning', 'analysis'];

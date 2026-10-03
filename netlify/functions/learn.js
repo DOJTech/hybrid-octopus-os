@@ -1,4 +1,4 @@
-const { requireUser, callClaude, checkRateLimit, languageInstruction, json } = require('./_common');
+const { requireUser, callClaude, checkRateLimit, languageInstruction, parseJsonLoose, json } = require('./_common');
 
 exports.handler = async function (event) {
   if (event.httpMethod !== 'POST') return json(405, { error: 'method_not_allowed' });
@@ -25,7 +25,7 @@ exports.handler = async function (event) {
 
   try {
     const clean = await callClaude(prompt, 400);
-    const parsed = JSON.parse(clean);
+    const parsed = parseJsonLoose(clean);
     return json(200, parsed);
   } catch (err) {
     return json(502, { error: 'reasoning_failed', message: String(err && err.message || err) });

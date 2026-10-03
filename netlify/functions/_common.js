@@ -39,6 +39,20 @@ async function callClaude(prompt, maxTokens) {
   const raw = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
   return raw.replace(/```json|```/g, '').trim();
 }
+// The model occasionally wraps its JSON in stray text or markdown despite
+// being told not to, especially when asked to respond in a less common
+// language. Rather than fail the whole request, pull out the first
+// balanced {...} block and parse that instead of the raw string.
+function parseJsonLoose(text) {
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    const match = text.match(/\{[\s\S]*\}/);
+    if (match) return JSON.parse(match[0]);
+    throw e;
+  }
+}
+
 function json(statusCode, body) {
   return { statusCode: statusCode, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
 }
@@ -96,7 +110,9 @@ const SUPPORTED_LANGUAGES = {
 function languageInstruction(langCode) {
   const name = SUPPORTED_LANGUAGES[langCode] || 'English';
   if (name === 'English') return '';
-  return 'Write every JSON value in ' + name + '. Keep the JSON keys themselves in English so the response stays parseable.\n\n';
+  return 'Write every JSON string value in ' + name + '. Keep the JSON keys themselves in English exactly as specified below. ' +
+    'Output ONLY the JSON object, nothing before or after it, no markdown fences, no commentary in any language. ' +
+    'This is critical: invalid JSON breaks the application entirely.\n\n';
 }
 
-module.exports = { getSupabaseAdmin, requireUser, callClaude, checkRateLimit, getRecentMemory, languageInstruction, SUPPORTED_LANGUAGES, json };
+module.exports = { getSupabaseAdmin, requireUser, callClaude, checkRateLimit, getRecentMemory, languageInstruction, SUPPORTED_LANGUAGES, parseJsonLoose, json };
