@@ -1,16 +1,8 @@
 [build]
-  publish = "public"
   functions = "netlify/functions"
-  command = "npm install"
+  publish = "public"
 
-[build.environment]
-  NODE_VERSION = "18"
-
-[functions]
-  node_bundler = "esbuild"
-
-[[headers]]
-  for = "/*"
-  [headers.values]
-    X-Frame-Options = "SAMEORIGIN"
-    X-Content-Type-Options = "nosniff"
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

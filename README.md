@@ -1,187 +1,183 @@
-# Hybrid Octopus OS, Trust Kernel edition, deployment guide
+# Hybrid Octopus OS — real backend, real database, real auth
 
-This is the real, deployable version: a live reasoning call for every
-intention, a real Postgres database, a real cryptographically hash chained
-audit log, and the Trust Kernel governance layer, an Assumption Registry, a
-multidimensional Uncertainty Budget, a Research Worthiness check, a real
-self-critique pass, and six distinct human control actions, wired to real
-backend behavior, not labels.
+This is a genuine full-stack version of the prototype: every stage
+(Understanding, Recommendation, Consequence, Execution planning, Outcome,
+Learning) calls a live reasoning API (Groq, running the open-weight
+gpt-oss-120b model) through your own serverless
+functions — nothing is templated or hardcoded per-domain anymore. Auth,
+the permission ledger, and stored memories are backed by a real Postgres
+database with row-level security, so two different users signed in on two
+different devices genuinely cannot see each other's data.
 
-Identity is now genuinely verified: signing in sends a real code to the
-email address someone types, through Didit, and nothing is trusted until
-that comes back approved. That closes the gap the previous version of
-this project was honest about, that anyone could type any email.
+## What this is NOT
 
-## What's real, and what is honestly not
+Being honest about scope, because a prototype pitched as more than it is
+will fail the first serious test:
 
-Read this before you show it to anyone. It is the difference between a
-demo that holds up under questions and one that doesn't.
+- **It does not perform real external actions.** The Execution stage
+  generates a real, live, specific plan of steps for your intention — but
+  clicking through those steps in the UI does not send an email, move
+  money, or call a bank's API. Wiring a specific step to a real external
+  system (e.g. actually sending an email via an email API) is further
+  integration work, scoped per-step.
+- **It has no tamper-proof audit trail.** The permission ledger is a real,
+  persisted, per-user Postgres table — but it isn't cryptographically
+  chained or hash-verified. Someone with direct database access could
+  edit it. Real audit-grade proof for a bank would need that hardening.
+- **It costs real money to run.** Every stage transition makes a live call
+  to the Groq API using your own API key. This is no longer free —
+  budget accordingly, and consider rate-limiting per user before opening
+  this to the public.
 
-**Real, and checkable:**
-- Every Understanding, Recommendation, Consequence Preview, and set of
-  Action Steps comes from a live call to Claude for that specific
-  intention, not a template. Ask it something odd and it reasons about
-  that odd thing.
-- The Assumption Registry, Uncertainty Budget, Research Worthiness
-  verdict, and Dissent pass are real structured output from that same
-  call, stored and displayed as given, not decorated after the fact.
-- The Risk Tier shown on the Recommendation screen is computed in code
-  from three independent signals, reversibility, impact, and the worst
-  uncertainty dimension, not read directly from one model generated
-  field. See `computeRiskTier` in `netlify/functions/orchestrate.js`.
-- Approve, Reject, Modify, Request Evidence, Escalate, and Pause are six
-  distinct code paths in `netlify/functions/resolve.js`, not one status
-  flag with different labels. Request Evidence makes a genuine second
-  model call and appends what it actually finds.
-- The audit log is a real cryptographic hash chain, enforced by a
-  Postgres trigger, not application code, see `audit_events_hash_chain()`
-  in `supabase/schema.sql`. The "Verify audit trail integrity" button
-  calls `verify_audit_chain()`, which recomputes every hash from scratch
-  and tells you plainly if anything doesn't match.
-- Human Continuity and Memory are real rows in `intention_runs`, queried
-  per signed in email, not session state that vanishes on refresh.
-- The Reality-Based Learning Loop is real: when you report what actually
-  happened, that real text is sent to the model along with the original
-  prediction and confidence, and it assesses whether the original
-  prediction was well calibrated, overconfident, or underconfident.
+## Stack
 
-**Not real, stated plainly rather than faked:**
-- **This is one model, not independent models.** The "Dissent" pass is a
-  genuine self-critique step, the same model arguing against its own
-  answer, which surfaces real tension worth seeing. It is not what the
-  Trust Kernel master prompt calls a Model Independence Check, that
-  requires a second, genuinely separate model provider. Wiring one in is
-  possible, it is not wired in here, and nothing in this build claims it
-  is.
-- **There is no calibration score yet**, because calibration is a claim
-  about accuracy over many real outcomes over real time. This build
-  captures every prediction and every reported outcome, `outcome.calibration`
-  on each run, so that score becomes real the first time there's enough
-  history to compute it honestly. It is not there on day one, and
-  nothing here pretends otherwise.
-- **Security hardening is a slice, not the whole thing.** The reasoning
-  prompt explicitly tells the model to treat the intention text as data,
-  not instructions, and every URL and structured field from a model
-  response is validated before it's stored or shown. Full adversarial
-  resilience, red teaming, rate limiting, abuse detection, is a security
-  engineering program, not a prototype feature, and isn't claimed here.
+- **Frontend:** static HTML/JS (`public/index.html`) — no build step.
+- **Backend:** Netlify Functions (`netlify/functions/*.js`), one per stage.
+- **Database + Auth:** Supabase (free tier is enough to start) — Postgres
+  with Row Level Security, and built-in email magic-link auth.
+- **Reasoning:** Groq API (gpt-oss-120b), called server-side only (your
+  key never reaches the browser).
 
-## 1. Create the database
+## Setup (about 15–20 minutes)
 
-1. Create a Supabase project.
-2. Open the SQL Editor, paste in all of `supabase/schema.sql`, run it.
-   This creates `permissions`, `decisions`, `audit_events` (now with a
-   real hash chain trigger and a verification function), and
-   `intention_runs`, the full Decision Object table.
-3. From Project Settings, then API, copy the Project URL and the
-   service_role key, both are server side secrets for Netlify's
-   environment variables in step 3 below, never the frontend.
+1. **Create a Supabase project** at supabase.com (free tier).
+   - In the SQL Editor, paste and run everything in `supabase/schema.sql`.
+   - In Project Settings → API, copy your **Project URL** and **anon public
+     key**.
+   - In Authentication → Providers, email auth is on by default — magic
+     links will work out of the box. For production, customize the email
+     template and add your real domain under Authentication → URL
+     Configuration.
 
-## 2. Get an Anthropic API key
+2. **Get a Groq API key** at console.groq.com (free to start).
 
-console.anthropic.com, create a key. This powers every real reasoning
-call in the app: orchestration, deeper evidence on request, and learning.
+3. **Edit `public/index.html`** — near the top of the `<script>` block,
+   replace:
+   ```js
+   const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
+   const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
+   ```
+   with your real values from step 1. (The anon key is safe to expose in
+   the browser — Row Level Security is what actually protects the data.)
 
-## 2b. Set up real email verification (Didit)
+4. **Deploy to Netlify:**
+   - Push this folder to a GitHub repo, or run `npx netlify deploy` from
+     inside it.
+   - In Netlify's site settings → Environment variables, add:
+     - `SUPABASE_URL` — same project URL as above
+     - `SUPABASE_SERVICE_ROLE_KEY` — from Supabase Project Settings → API
+       (the **service role** key, not the anon key — this one is secret,
+       never put it in `index.html` or any frontend code)
+     - `GROQ_API_KEY` — your key from step 2
+   - Deploy. Netlify auto-detects `netlify.toml` and builds the functions.
 
-This replaces the old "just type an email" identity with a genuine check
-that the person typing it actually owns it, a code sent to that inbox,
-confirmed before anything is trusted.
+5. **Test it for real:** open the deployed URL, sign in with a real email,
+   run an intention through all 8 stages, then reload the page — the
+   permission ledger and remembered learnings should still be there,
+   because they're in Postgres, not browser storage.
 
-1. Sign up at didit.me, open the Business Console.
-2. Create an Application (a workspace for this project).
-3. Go to Workflows, create a new simple workflow with the Email
-   Verification feature enabled, publish it, copy its Workflow ID.
-4. Go to Verifications, then Settings (the gear icon), copy your API Key.
-5. Go to the webhook configuration for this Application, set the webhook
-   URL to `https://your-site.netlify.app/.netlify/functions/didit-webhook`
-   (your real Netlify URL once you have it from step 4 below), copy the
-   `secret_shared_key` it gives you.
+## Before opening this to real testers
 
-You'll add all three, the API key, the workflow ID, and the webhook
-secret, as environment variables in the next step.
+Three things were added to make this safe and honest to hand to strangers:
 
-## 3. Deploy to Netlify
+1. **Daily rate limit.** Every function now caps each user at 40 reasoning
+   calls/day (`DAILY_LIMIT` in `_common.js`) so a bored tester can't run up
+   your API bill. Run `supabase/rate_limit.sql` once in the Supabase SQL
+   editor, it adds the `api_usage` table this depends on.
+2. **Feedback link.** A "Send feedback" mailto link now appears on the
+   sign-in screen and in the persistent status bar. **Replace
+   `YOUR-EMAIL@EXAMPLE.com` in `public/index.html`** (search for it, two
+   occurrences) with the real address you want feedback sent to, or swap
+   it for a Google Form link instead.
+3. **Privacy line.** A one-line note now sits under the sign-in form:
+   "Your data is private to your account, stored securely, and never
+   sold." Keep this true, don't add analytics or third-party trackers
+   without updating it.
 
-1. Push this project to GitHub, or use Netlify's upload flow.
-2. Add new site, import the repository, `netlify.toml` handles the rest.
-3. Environment variables, add:
-   - `SUPABASE_URL`
-   - `SUPABASE_SERVICE_ROLE_KEY`
-   - `ANTHROPIC_API_KEY`
-   - `SITE_URL`, required now, not just for notifications, Didit needs a
-     real URL to send the browser back to after verification, for
-     example `https://your-site.netlify.app`
-   - `DIDIT_API_KEY`, from step 2b
-   - `DIDIT_WORKFLOW_ID`, from step 2b
-   - `DIDIT_WEBHOOK_SECRET`, the `secret_shared_key` from step 2b
-   - `APPROVAL_WEBHOOK_URL`, optional, a Slack or Discord incoming
-     webhook, escalating a decision posts there if this is set
-4. Deploy, or redeploy if it ran before the variables were added.
-5. Once you have your real Netlify URL, go back to Didit's webhook
-   settings from step 2b and confirm the webhook URL matches it exactly.
+## Four real feature additions
 
-Nothing needs configuring in `public/index.html`, it only talks to this
-site's own Netlify Functions.
+1. **Memory that actually shapes decisions.** `recommend.js` now pulls a
+   user's last 6 `memory_items` and includes them in the prompt, and the
+   model reports back which lesson, if any, it genuinely applied. This
+   shows up in the UI under the recommendation's alternatives as "Informed
+   by something learned from you before." This was the single item flagged
+   as the next real capability jump; it is no longer just stored and
+   displayed, it is used.
+2. **Tamper evident, hash chained permission ledger.** A new function,
+   `ledger.js`, is now the only thing that writes to `permission_ledger`.
+   Each entry's hash is sha256 of this row plus the previous row's hash,
+   computed server side. Run `supabase/ledger_hash.sql` once, it adds the
+   `hash`/`prev_hash` columns and removes the old policy that let the
+   browser insert rows directly, since a client writable row is not
+   actually tamper evident. A "Verify integrity" button in the Trust
+   Kernel modal recomputes every hash client side and reports the first
+   broken link, if any, so this is checkable, not just claimed.
+3. **Visibly live reasoning.** True token by token streaming from Groq
+   would need Netlify's streaming function runtime, which is a different,
+   riskier setup this project has not been tested against, so it was left
+   out rather than shipped untested. Instead, the Orchestration screen now
+   shows real status phases tied to the actual pending request, and the
+   returned recommendation headline types itself out rather than appearing
+   instantly. If real token streaming is wanted, properly built and
+   tested, that is a good next request.
+4. **Risk based approval gating.** `consequence.js` now also returns a
+   `riskLevel` (low, medium, high) and flags `requiresExtraConfirm` for
+   high risk actions, meaning genuinely hard to reverse, involving money,
+   outbound communication, or someone else's data. When flagged, the
+   Approval screen shows an extra checkbox that must be ticked before the
+   Approve button is even clickable, both in the UI and as a second
+   programmatic guard.
 
-## How to test it like a real visitor would
+Run both new SQL files once, in any order, alongside the ones from before:
+`supabase/rate_limit.sql` and `supabase/ledger_hash.sql`.
 
-1. Enter an email, one field, you're in immediately.
-2. Type a real intention, something specific to you, not the examples.
-   Watch Understanding, then Orchestration, then Recommendation build for
-   real, if you type something unusual the recommendation will notice.
-3. On the Recommendation screen, actually read the Assumption Registry
-   and Uncertainty Budget, they'll differ meaningfully between a
-   well-evidenced goal and a vague one.
-4. At Approval, try Request Evidence before deciding, watch the evidence
-   list genuinely grow with a new search.
-5. Approve something, watch it execute, then tell it what actually
-   happened in your own words at the Outcome screen, not the suggested
-   placeholder, then read what it proposes to learn from that, and check
-   whether it correctly says your original confidence was well
-   calibrated, overconfident, or underconfident.
-6. Open the Continuity drawer, click "Verify audit trail integrity."
-   It should say the chain is intact. If you want to see it correctly
-   catch a problem, that only happens if a row were altered directly in
-   the database, not something this UI can trigger, that's the point.
+## Extending it
 
-## Troubleshooting
+- To make a step of Execution actually perform an action, add the
+  integration call inside `netlify/functions/execute.js` (or a new
+  function it triggers), and have the frontend await that result per step
+  instead of just animating a delay.
 
-Netlify's function logs, Functions tab, then the function name, then
-Logs, show the real error.
+## The next four features
 
-- **A run fails immediately with "Reasoning model unavailable."** Missing
-  or invalid `ANTHROPIC_API_KEY`, check the exact status in the logs.
-- **Everything fails with a 500 about SUPABASE_URL or
-  SUPABASE_SERVICE_ROLE_KEY.** Missing or misspelled environment
-  variable, redeploy after fixing it.
-- **"Verify audit trail integrity" fails to run at all**, rather than
-  returning pass or fail. This usually means `schema.sql` wasn't run in
-  full, `verify_audit_chain()` is a Postgres function, confirm it exists
-  under Database, then Functions, in the Supabase dashboard.
-- **Request Evidence or a longer intention occasionally times out.**
-  Netlify's synchronous function limit is 10 seconds on free and starter
-  plans. The single orchestrate call budgets 8.5 seconds internally and
-  the rest for the database write, it's tight by design to stay under
-  the limit, but a very slow network hop can still occasionally lose the
-  race. It fails cleanly with a message, just try again.
-- **Clicking Enter says "Could not start verification."** Almost always
-  `DIDIT_API_KEY` or `DIDIT_WORKFLOW_ID` missing or wrong, check the
-  function logs for the exact status Didit returned.
-- **The Didit flow finishes, but the page says verification "hasn't come
-  back confirmed yet."** First check `SITE_URL` is your exact real
-  Netlify URL, if it's wrong the browser never lands back in the right
-  place. Then check the webhook URL configured in Didit's console matches
-  `<your-site>/.netlify/functions/didit-webhook` exactly, and that
-  `DIDIT_WEBHOOK_SECRET` matches the `secret_shared_key` Didit shows you,
-  not a value you made up.
-- **The webhook function logs "Rejected webhook: signature mismatch."**
-  The webhook secret in Netlify's environment variables doesn't match
-  the one in Didit's console, they have to be the exact same value, copy
-  it again from Didit rather than retyping it.
+These are substantial, so here is what each actually does and what it does not:
 
-## Rough monthly cost at low volume
+1. **Real external action: sending an actual email.** When `understand.js`
+   classifies an intention as genuinely being about sending an email, the
+   Execution screen shows a real panel (recipient, subject, body) and a
+   "Send real email" button, wired to the new `send-email.js` function,
+   which calls Resend. Set `RESEND_API_KEY` in Netlify. Honest limit: on
+   Resend's free tier without a verified sending domain, you can only send
+   to your own account's email, not to arbitrary recipients, until you
+   verify a domain at resend.com/domains. Everything else (other kinds of
+   intentions) still gets the simulated step walkthrough as before, since
+   only email is wired to a real integration so far.
+2. **Multi-language reasoning.** A language selector (top right of the
+   nav) now passes your chosen language into every reasoning call, so the
+   understanding, recommendation, consequence, execution plan, outcome,
+   and learning all come back written in that language. Scope note: this
+   changes what the AI writes, not the app's own interface labels (buttons,
+   headings) — those are still English. Full interface translation is a
+   separate, much larger job if you want it next.
+3. **Compliance audit export.** The Trust Kernel modal now has "Export
+   CSV" and "Export PDF report" buttons. The PDF includes the integrity
+   verification result at the top (genuinely recomputed, not just
+   asserted) and every ledger entry below it, suitable for handing to
+   someone doing a real compliance review.
+4. **Team mode.** Run `supabase/team_mode.sql` once. A user can create a
+   team from the new "Team" button, invite teammates by email as
+   "approver" or "member," and check "run my next intention as this team"
+   before starting one. An approver on that team can then see and approve
+   that intention too, not just its original creator, enforced both by new
+   Postgres row level security policies and a second check inside
+   `ledger.js` itself. **Flagging this honestly:** this is new, real,
+   multi account authorization logic that has not been exercised against
+   real concurrent multi account traffic. Before trusting it with other
+   people's real data, test it yourself with two separate real accounts
+   and confirm account B cannot see account A's personal, non team
+   intentions, and can only see and approve team scoped ones after being
+   invited.
 
-Supabase and Netlify's free tiers comfortably cover early testing. The
-only real ongoing cost is Anthropic API usage, billed per call, a few
-cents per intention run through the full Trust Kernel pipeline.
+Run all four new SQL files once, in any order:
+`supabase/rate_limit.sql`, `supabase/ledger_hash.sql`,
+`supabase/team_mode.sql` (schema.sql should already be run from setup).

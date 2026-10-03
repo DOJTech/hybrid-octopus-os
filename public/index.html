@@ -6,23 +6,23 @@
 <title>Hybrid Octopus OS — Intelligence Orchestration</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500;1,9..144,600&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
 <style>
 :root{
-  --void:#070605;
-  --panel:#161009;
-  --panel-raised:#1d150c;
-  --line:#3a2711;
-  --line-soft:#241a0d;
-  --ink:#fdf6ee;
-  --ink-dim:#c9a37c;
-  --ink-faint:#8a6a49;
-  --signal:#FF7A29;
-  --signal-dim:rgba(255,122,41,0.14);
-  --risk:#FF4433;
-  --risk-dim:rgba(255,68,51,0.13);
-  --gold:#FFA84D;
-  --gold-dim:rgba(255,168,77,0.13);
-  --on-signal:#2b1102;
+  --void:#000000;
+  --panel:#000000;
+  --panel-raised:#000000;
+  --line:#FF7A1A;
+  --line-soft:#7a3d10;
+  --ink:#ffffff;
+  --ink-dim:#e2a06a;
+  --ink-faint:#9a5f24;
+  --signal:#FF7A1A;
+  --signal-dim:rgba(255,122,26,0.14);
+  --risk:#FF7A1A;
+  --risk-dim:rgba(255,122,26,0.14);
+  --gold:#FF7A1A;
+  --gold-dim:rgba(255,122,26,0.14);
 }
 *{box-sizing:border-box;}
 html,body{margin:0;padding:0;}
@@ -86,28 +86,11 @@ nav{
   justify-content:center; font-size:0.6rem; flex-shrink:0; transition:all .25s;
 }
 .stage-dot.done{ color:var(--ink-dim); }
-.stage-dot.done .num{ border-color:var(--signal); background:var(--signal); color:var(--on-signal); }
+.stage-dot.done .num{ border-color:var(--signal); background:var(--signal); color:#06231c; }
 .stage-dot.active{ color:var(--ink); }
 .stage-dot.active .num{ border-color:var(--signal); color:var(--signal); }
 
 .nav-right{ display:flex; align-items:center; gap:8px; flex-shrink:0; }
-.identity-bar{
-  max-width:840px; margin:22px auto 0; padding:14px 22px; display:flex; align-items:center; justify-content:space-between;
-  gap:16px; flex-wrap:wrap; border:1px solid var(--line); border-radius:12px; background:var(--panel);
-}
-.identity-status{ font-family:'IBM Plex Mono',monospace; font-size:0.76rem; color:var(--ink-dim); }
-.identity-status.signed-in{ color:var(--ink); }
-.identity-controls{ display:flex; align-items:center; gap:8px; }
-.identity-controls input{
-  background:var(--void); border:1px solid var(--line); border-radius:8px; padding:9px 12px; color:var(--ink);
-  font-family:'IBM Plex Sans',sans-serif; font-size:0.85rem; outline:none; min-width:220px;
-}
-.identity-controls input:focus{ border-color:var(--signal); }
-.identity-note{
-  max-width:840px; margin:8px auto 0; padding:0 22px; text-align:center; font-family:'IBM Plex Mono',monospace;
-  font-size:0.64rem; color:var(--ink-faint); opacity:0.75;
-}
-@media (max-width:700px){ .identity-bar{ margin:16px 16px 0; } .identity-note{ padding:0 16px; } }
 .icon-btn{
   background:transparent; border:1px solid var(--line); color:var(--ink-dim); border-radius:8px;
   padding:7px 12px; font-family:'IBM Plex Mono',monospace; font-size:0.7rem; display:flex; align-items:center; gap:6px;
@@ -183,7 +166,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
 }
 .field.list ul{ margin:0; padding-left:18px; }
 .field.list li{ margin-bottom:4px; font-size:0.92rem; line-height:1.5; }
-.field.risk{ border-color:rgba(255,68,51,0.3); }
+.field.risk{ border-color:rgba(232,130,94,0.28); }
 .field.risk label{ color:var(--risk); }
 .field.missing{ border-style:dashed; }
 .field.missing label{ color:var(--gold); }
@@ -203,7 +186,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
 .btn.primary:hover{ opacity:0.88; }
 .btn.ghost{ border-color:transparent; color:var(--ink-dim); }
 .btn.ghost:hover{ color:var(--ink); }
-.btn.danger{ color:var(--risk); border-color:rgba(255,68,51,0.32); }
+.btn.danger{ color:var(--risk); border-color:rgba(232,130,94,0.3); }
 .btn.danger:hover{ border-color:var(--risk); }
 .btn:disabled{ opacity:0.35; cursor:not-allowed; }
 
@@ -214,7 +197,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
   width:104px; height:104px; border-radius:50%; background:var(--panel-raised); border:1.5px solid var(--signal);
   display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; z-index:3;
-  box-shadow:0 0 0 6px rgba(255,122,41,0.06);
+  box-shadow:0 0 0 6px rgba(94,230,200,0.05);
 }
 .const-center .cc-label{ font-family:'IBM Plex Mono',monospace; font-size:0.56rem; letter-spacing:0.08em; text-transform:uppercase; color:var(--signal); }
 .const-center .cc-sub{ font-size:0.62rem; color:var(--ink-dim); margin-top:2px; padding:0 8px; line-height:1.3; }
@@ -244,50 +227,6 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
 .orch-log .line.done{ color:var(--ink-faint); }
 .orch-log .line .chk{ color:var(--signal); width:12px; flex-shrink:0; }
 
-.risk-tier-banner{
-  display:inline-flex; align-items:center; gap:10px; padding:8px 14px; border-radius:100px; margin-bottom:18px;
-  border:1px solid var(--line); background:var(--panel);
-}
-.risk-tier-banner .rtb-label{
-  font-family:'IBM Plex Mono',monospace; font-size:0.68rem; font-weight:600; letter-spacing:0.08em; padding:2px 9px;
-  border-radius:100px;
-}
-.risk-tier-banner.tier-low .rtb-label{ background:var(--signal-dim); color:var(--signal); }
-.risk-tier-banner.tier-medium .rtb-label{ background:var(--gold-dim); color:var(--gold); }
-.risk-tier-banner.tier-high .rtb-label{ background:var(--risk-dim); color:var(--risk); }
-.risk-tier-banner .rtb-reasoning{ font-size:0.78rem; color:var(--ink-dim); }
-
-.assumption-row{
-  border:1px solid var(--line-soft); border-radius:10px; padding:12px 14px; margin-bottom:8px;
-}
-.assumption-row .a-top{ display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:6px; }
-.assumption-row .a-text{ font-size:0.88rem; color:var(--ink); }
-.assumption-status{
-  font-family:'IBM Plex Mono',monospace; font-size:0.6rem; letter-spacing:0.06em; text-transform:uppercase;
-  padding:2px 9px; border-radius:100px; flex-shrink:0; white-space:nowrap;
-}
-.assumption-status.verified{ background:var(--signal-dim); color:var(--signal); }
-.assumption-status.supported{ background:var(--signal-dim); color:var(--signal); opacity:0.8; }
-.assumption-status.unverified{ background:var(--gold-dim); color:var(--gold); }
-.assumption-status.weak{ background:var(--gold-dim); color:var(--gold); }
-.assumption-status.critical{ background:var(--risk-dim); color:var(--risk); }
-.assumption-row .a-meta{ font-size:0.76rem; color:var(--ink-faint); line-height:1.5; }
-.assumption-row .a-meta b{ color:var(--ink-dim); font-weight:600; }
-
-.uncertainty-grid{ display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
-.uncertainty-pill{
-  font-family:'IBM Plex Mono',monospace; font-size:0.68rem; padding:5px 11px; border-radius:100px; border:1px solid var(--line);
-}
-.uncertainty-pill.low{ color:var(--signal); border-color:rgba(255,122,41,0.35); }
-.uncertainty-pill.medium{ color:var(--gold); border-color:rgba(255,168,77,0.4); }
-.uncertainty-pill.high{ color:var(--risk); border-color:rgba(255,68,51,0.4); }
-.uncertainty-summary{ margin-top:10px; font-size:0.84rem; color:var(--ink-dim); line-height:1.5; }
-
-.verdict-pill{
-  font-family:'IBM Plex Mono',monospace; font-size:0.68rem; letter-spacing:0.04em; padding:4px 10px; border-radius:100px;
-  border:1px solid var(--line); color:var(--ink-dim); text-transform:uppercase;
-}
-
 .reco-headline{
   font-family:'Fraunces',serif; font-style:italic; font-weight:500; font-size:1.3rem; line-height:1.5;
   color:var(--ink); margin-bottom:6px;
@@ -298,7 +237,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
 .confidence-label{ font-family:'IBM Plex Mono',monospace; font-size:0.7rem; color:var(--ink-dim); white-space:nowrap; }
 
 .perm-banner{
-  background:var(--gold-dim); border:1px solid rgba(255,168,77,0.35); border-radius:12px; padding:16px 18px;
+  background:var(--gold-dim); border:1px solid rgba(227,182,94,0.35); border-radius:12px; padding:16px 18px;
   margin-top:18px; display:flex; gap:12px; align-items:flex-start;
 }
 .perm-banner .pb-icon{ color:var(--gold); font-family:'IBM Plex Mono',monospace; font-size:0.9rem; flex-shrink:0; margin-top:1px; }
@@ -312,11 +251,6 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   font-family:'Fraunces',serif; font-style:italic; font-size:1.2rem; color:var(--ink); margin-bottom:22px; line-height:1.5;
 }
 .approval-actions{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
-.verb-result{
-  display:none; margin-top:18px; text-align:left; background:var(--panel-raised); border:1px solid var(--line);
-  border-radius:10px; padding:14px 16px; font-size:0.85rem; line-height:1.6; color:var(--ink-dim);
-}
-.verb-result.open{ display:block; }
 .secondary-actions{ display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:16px; }
 .secondary-actions button{
   background:transparent; border:none; color:var(--ink-faint); font-family:'IBM Plex Mono',monospace; font-size:0.7rem;
@@ -343,7 +277,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
 .exec-step.active{ color:var(--ink); }
 .exec-step.active .es-mark{ border-color:var(--signal); color:var(--signal); }
 .exec-step.done{ color:var(--ink-dim); }
-.exec-step.done .es-mark{ border-color:var(--signal); background:var(--signal); color:var(--on-signal); }
+.exec-step.done .es-mark{ border-color:var(--signal); background:var(--signal); color:#06231c; }
 .exec-controls{ display:flex; gap:10px; margin-top:22px; }
 
 .outcome-compare{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:18px; }
@@ -382,17 +316,6 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
 .drawer-close{ background:none; border:none; color:var(--ink-faint); font-size:1.2rem; line-height:1; padding:4px; }
 .drawer-body{ flex:1; overflow-y:auto; padding:18px 22px; }
 .drawer-empty{ color:var(--ink-faint); font-size:0.86rem; font-family:'IBM Plex Mono',monospace; text-align:center; margin-top:40px; }
-.verify-result{
-  display:none; font-family:'IBM Plex Mono',monospace; font-size:0.72rem; line-height:1.6; padding:10px 12px;
-  border-radius:8px; margin-bottom:16px; border:1px solid var(--line);
-}
-.verify-result.open{ display:block; }
-.verify-result.pass{ color:var(--signal); border-color:rgba(255,122,41,0.35); background:var(--signal-dim); }
-.verify-result.fail{ color:var(--risk); border-color:rgba(255,68,51,0.4); background:var(--risk-dim); }
-.run-status-pill{
-  font-family:'IBM Plex Mono',monospace; font-size:0.6rem; letter-spacing:0.05em; text-transform:uppercase;
-  padding:2px 8px; border-radius:100px; border:1px solid var(--line-soft);
-}
 
 .timeline-entry{ position:relative; padding-left:22px; padding-bottom:26px; border-left:1px solid var(--line); margin-left:6px; }
 .timeline-entry:last-child{ border-left-color:transparent; padding-bottom:0; }
@@ -452,11 +375,6 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   display:flex; align-items:center; gap:7px;
 }
 .sim-tag .dot{ width:6px; height:6px; border-radius:50%; background:var(--gold); }
-.credit-tag{
-  position:fixed; bottom:18px; right:18px; z-index:40; font-family:'IBM Plex Mono',monospace; font-size:0.62rem;
-  color:var(--ink-faint); letter-spacing:0.02em;
-}
-@media (max-width:700px){ .credit-tag{ display:none; } }
 
 .footer-note{ text-align:center; margin-top:60px; font-family:'IBM Plex Mono',monospace; font-size:0.68rem; color:var(--ink-faint); }
 
@@ -467,9 +385,27 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   .continuity-tab{ display:none; }
 }
 </style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 </head>
 <body>
 <div class="bg-field"></div>
+
+<div id="authGate" style="position:fixed;inset:0;z-index:200;background:var(--void);display:flex;align-items:center;justify-content:center;">
+  <div style="max-width:360px;width:100%;padding:0 24px;text-align:center;">
+    <div class="brand" style="justify-content:center;margin-bottom:28px;">
+      <div class="brand-mark"></div>
+      <span class="brand-name">Hybrid Octopus OS</span>
+    </div>
+    <div id="authForm">
+      <p style="color:var(--ink-dim);font-size:0.92rem;line-height:1.6;margin:0 0 20px;">Sign in with your email. Every intention, permission, and memory below is tied to your account and no one else's — enforced by the database, not by this page.</p>
+      <input id="authEmail" type="email" placeholder="you@example.com" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--ink);font-family:inherit;font-size:0.92rem;margin-bottom:10px;outline:none;">
+      <button id="authSendBtn" class="begin-btn" style="width:100%;justify-content:center;">Send magic link</button>
+      <p id="authStatus" style="color:var(--ink-faint);font-size:0.8rem;margin-top:14px;min-height:1.2em;"></p>
+      <p style="color:var(--ink-faint);font-size:0.72rem;line-height:1.5;margin-top:18px;">Your data is private to your account, stored securely, and never sold. <a href="mailto:YOUR-EMAIL@EXAMPLE.com?subject=Hybrid%20Octopus%20OS%20feedback" style="color:var(--ink-faint);text-decoration:underline;">Send feedback</a></p>
+    </div>
+    <div id="authConfigWarning" style="display:none;color:var(--risk);font-size:0.82rem;line-height:1.6;">Supabase isn't configured yet — set SUPABASE_URL and SUPABASE_ANON_KEY at the top of the script in this file.</div>
+  </div>
+</div>
 
 <nav>
   <div class="nav-inner">
@@ -477,43 +413,43 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
       <div class="brand-mark"></div>
       <span class="brand-name">Hybrid Octopus OS</span>
       <span class="brand-tag">Intelligence Orchestration</span>
+      <span class="brand-tag" style="letter-spacing:0.06em;">Founder Anurag Yadav · Partner Dolapo Oyatomi</span>
     </div>
     <div class="stage-rail" id="stageRail"></div>
     <div class="nav-right">
+      <select id="languageSelect" class="icon-btn" style="cursor:pointer;" title="Octopus will think and respond in this language">
+        <option value="en">EN</option>
+        <option value="fr">FR</option>
+        <option value="es">ES</option>
+        <option value="pt">PT</option>
+        <option value="yo">YO</option>
+        <option value="ig">IG</option>
+        <option value="ha">HA</option>
+        <option value="ar">AR</option>
+        <option value="sw">SW</option>
+      </select>
+      <button class="icon-btn" id="trustBtn"><span class="dot"></span>Trust Kernel</button>
+      <button class="icon-btn" id="teamBtn"><span class="dot"></span>Team</button>
       <button class="icon-btn" id="memoryBtn"><span class="dot"></span>Memory</button>
+      <button class="icon-btn" id="signOutBtn"><span class="dot"></span>Sign out</button>
     </div>
   </div>
 </nav>
-
-<div class="identity-bar">
-  <span class="identity-status" id="identityStatus">Enter your email to begin, one field, instant, no link or code.</span>
-  <div class="identity-controls" id="identityControlsOut">
-    <input id="emailInput" type="email" placeholder="{your email}" />
-    <button id="enterBtn" class="btn primary" style="padding:9px 16px;">Enter</button>
-  </div>
-  <div class="identity-controls" id="identityControlsIn" style="display:none;">
-    <span class="identity-status signed-in" id="signedInEmail"></span>
-    <button id="signOutBtn" class="btn ghost" style="padding:9px 14px;">Sign out</button>
-  </div>
-</div>
-<p class="identity-note">This identifies you for attribution in the audit trail below, it is not a verified login.</p>
 
 <main>
 
   <section class="stage visible" data-stage="0">
     <div class="intention-hero">
-      <div class="kicker">Most AI tools answer prompts</div>
       <h1>What are you trying<br/>to achieve?</h1>
       <p class="sub">Describe an objective in your own words. Octopus coordinates the intelligence needed to help you get there, you stay in control of every consequential step.</p>
       <div class="intention-box">
-        <textarea id="intentionInput" placeholder="" maxlength="400"></textarea>
+        <textarea id="intentionInput" placeholder="Describe an objective, in your own words." maxlength="220"></textarea>
         <div class="intention-actions">
-          <span class="char-hint" id="charHint">0 / 400</span>
+          <span class="char-hint" id="charHint">0 / 220</span>
           <button class="begin-btn" id="beginBtn" disabled>Begin <span>→</span></button>
         </div>
       </div>
       <div class="example-row">
-        <button class="example-chip" data-ex="Launch my business and attract my first 1,000 customers within three months.">Launch my business</button>
         <button class="example-chip" data-ex="Research this market before I decide whether to enter it.">Research this market</button>
         <button class="example-chip" data-ex="Build my product and get a working version in front of real users.">Build my product</button>
         <button class="example-chip" data-ex="Plan my career for the next two years and figure out what to prioritize.">Plan my career</button>
@@ -523,7 +459,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   </section>
 
   <section class="stage" data-stage="1">
-    <div class="eyebrow">Stage 1 of 8 · Understanding</div>
+    <div class="eyebrow">Stage 1 of 8 · Understanding <span id="liveBadge" style="border:1px solid var(--line);border-radius:100px;padding:2px 10px;font-size:0.62rem;margin-left:8px;color:var(--ink-dim);">live reasoning call — not templated</span></div>
     <h2>Here's what I understood.</h2>
     <p class="lede">Correct anything that's off before Octopus coordinates intelligence around it, this is your intention, not the system's guess.</p>
     <div class="field-grid full">
@@ -547,6 +483,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
     </div>
     <div class="btn-row">
       <button class="btn primary" id="confirmUnderstandingBtn">That's right, continue <span>→</span></button>
+      <button class="btn ghost" id="retryUnderstandingBtn" style="display:none;">↻ Retry live call</button>
       <button class="btn ghost" id="backToIntentionBtn">← Start over</button>
     </div>
   </section>
@@ -567,10 +504,6 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   <section class="stage" data-stage="3">
     <div class="eyebrow">Stage 3 of 8 · Recommendation</div>
     <h2>What Octopus recommends.</h2>
-    <div class="risk-tier-banner" id="riskTierBanner">
-      <span class="rtb-label" id="riskTierLabel">LOW</span>
-      <span class="rtb-reasoning" id="riskTierReasoning"></span>
-    </div>
     <p class="reco-headline" id="recoHeadline"></p>
     <div class="confidence-row">
       <span class="confidence-label">Confidence</span>
@@ -587,32 +520,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
     <div class="field-grid full">
       <div class="field list"><label>Alternatives Octopus considered</label><ul id="recoAlternatives"></ul></div>
     </div>
-
-    <div class="field-grid full">
-      <div class="field">
-        <label>Assumption registry, what this depends on being true</label>
-        <div id="assumptionList"></div>
-      </div>
-    </div>
-    <div class="field-grid full">
-      <div class="field">
-        <label>Uncertainty budget, where the uncertainty actually comes from</label>
-        <div class="uncertainty-grid" id="uncertaintyGrid"></div>
-        <div class="uncertainty-summary" id="uncertaintySummary"></div>
-      </div>
-    </div>
-    <div class="field-grid">
-      <div class="field">
-        <label>Research worthiness</label>
-        <div class="val"><span class="verdict-pill" id="researchVerdict"></span></div>
-        <div class="val" id="researchReasoning" style="margin-top:8px;"></div>
-      </div>
-      <div class="field">
-        <label>Dissent, the case against this recommendation</label>
-        <div class="val" id="dissentText"></div>
-      </div>
-    </div>
-
+    <div id="recoMemoryNote" style="font-family:'IBM Plex Mono',monospace;font-size:0.72rem;color:var(--ink-faint);margin-top:4px;"></div>
     <div class="btn-row">
       <button class="btn primary" id="toConsequenceBtn">Preview consequences <span>→</span></button>
     </div>
@@ -634,6 +542,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
       <span class="pb-icon">◈</span>
       <span class="pb-text">Required permission: <b id="cp-permission"></b></span>
     </div>
+    <div id="cp-risk-badge" style="margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:0.72rem;letter-spacing:0.05em;text-transform:uppercase;"></div>
     <div class="btn-row">
       <button class="btn primary" id="toApprovalBtn">Continue to approval <span>→</span></button>
     </div>
@@ -645,12 +554,15 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
     <p class="lede">This is the moment. Nothing below has happened yet.</p>
     <div class="approval-frame">
       <p class="authorize-line" id="authorizeLine"></p>
+      <div id="extraConfirmRow" style="display:none;margin:14px 0;padding:12px 14px;border:1px solid var(--risk);border-radius:8px;">
+        <label style="display:flex;gap:10px;align-items:flex-start;font-size:0.82rem;line-height:1.5;color:var(--ink-dim);cursor:pointer;">
+          <input type="checkbox" id="extraConfirmCheck" style="margin-top:3px;">
+          <span>This was flagged <b>high risk</b> and is hard to reverse. I understand what I am approving and want to proceed anyway.</span>
+        </label>
+      </div>
       <div class="approval-actions">
-        <button class="btn primary" id="approveBtn">Approve</button>
+        <button class="btn primary" id="approveBtn">Approve action</button>
         <button class="btn" id="modifyBtn">Modify</button>
-        <button class="btn" id="requestEvidenceBtn">Request evidence</button>
-        <button class="btn" id="escalateBtn">Escalate</button>
-        <button class="btn" id="pauseBtn">Pause</button>
         <button class="btn danger" id="rejectBtn">Reject</button>
       </div>
       <div class="secondary-actions">
@@ -661,7 +573,6 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
       <div class="why-detail" id="whyDetail"></div>
       <div class="evidence-detail" id="evidenceDetail"></div>
       <div class="alt-detail" id="altDetail"></div>
-      <div class="verb-result" id="verbResult"></div>
     </div>
   </section>
 
@@ -670,6 +581,14 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
     <h2>Executing the approved plan.</h2>
     <p class="lede">You authorized this. You can still pause it.</p>
     <div class="exec-panel">
+      <div id="realEmailPanel" style="display:none;margin-bottom:16px;padding:14px;border:1px solid var(--line);border-radius:8px;">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-faint);margin-bottom:8px;">Real action: this sends an actual email</div>
+        <input id="realEmailTo" type="email" placeholder="recipient@example.com" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);font-family:inherit;margin-bottom:8px;">
+        <input id="realEmailSubject" type="text" placeholder="Subject" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);font-family:inherit;margin-bottom:8px;">
+        <textarea id="realEmailBody" rows="4" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);font-family:inherit;margin-bottom:10px;"></textarea>
+        <button class="btn primary" id="sendRealEmailBtn">Send real email</button>
+        <span id="realEmailStatus" style="margin-left:10px;font-size:0.8rem;color:var(--ink-faint);"></span>
+      </div>
       <div class="exec-progress"><div class="exec-progress-fill" id="execProgressFill"></div></div>
       <div class="exec-steps" id="execSteps"></div>
       <div class="exec-controls">
@@ -731,9 +650,7 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
     <button class="drawer-close" id="drawerClose">✕</button>
   </div>
   <div class="drawer-body" id="drawerBody">
-    <button class="btn ghost" id="verifyAuditBtn" style="width:100%; justify-content:center; margin-bottom:16px;">Verify audit trail integrity</button>
-    <div class="verify-result" id="verifyResult"></div>
-    <div id="continuityList"><div class="drawer-empty">{no intentions run yet}</div></div>
+    <div class="drawer-empty">{no intentions run yet this session}</div>
   </div>
 </div>
 
@@ -741,9 +658,13 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   <div class="modal">
     <div class="modal-head">
       <h3>What Octopus remembers</h3>
-      <p>Every memory shows why it exists and what it's used for. Forget anything, anytime, nothing here is hidden from you.</p>
+      <p>Every memory shows why it exists and what it's used for. Delete anything, anytime, nothing here is hidden from you.</p>
     </div>
     <div class="modal-body">
+      <div class="mem-toggle-row">
+        <div><div class="mt-label">Memory enabled</div><div class="mt-sub">off means nothing new is remembered this session</div></div>
+        <label class="switch"><input type="checkbox" id="memoryEnabledToggle" checked><span class="slider"></span></label>
+      </div>
       <div id="memoryList"></div>
     </div>
     <div class="modal-foot">
@@ -752,98 +673,289 @@ main{ position:relative; z-index:1; max-width:840px; margin:0 auto; padding:64px
   </div>
 </div>
 
-<div class="sim-tag"><span class="dot"></span>Real reasoning, real database</div>
-<div class="credit-tag">Founder Anurag Yadav · Partner Dolapo Oyatomi</div>
+<div class="modal-overlay" id="trustModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Permission ledger <span id="tkStorageBadge" style="font-family:'IBM Plex Mono',monospace;font-size:0.6rem;letter-spacing:0.08em;text-transform:uppercase;border:1px solid var(--line);border-radius:100px;padding:2px 10px;margin-left:6px;color:var(--ink-dim);">checking storage…</span></h3>
+      <p>Every grant, denial, or revocation this tool has ever taken from you, in order, written to real persistent storage the moment it happens. Reload the page or close the tab, this list is still here.</p>
+    </div>
+    <div class="modal-body">
+      <div id="trustLedgerList"></div>
+      <div id="tkVerifyResult" style="margin-top:14px;font-family:'IBM Plex Mono',monospace;font-size:0.72rem;line-height:1.6;"></div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="verifyLedgerBtn" style="margin-right:8px;">Verify integrity</button>
+      <button class="btn ghost" id="exportCsvBtn" style="margin-right:8px;">Export CSV</button>
+      <button class="btn ghost" id="exportPdfBtn" style="margin-right:8px;">Export PDF report</button>
+      <button class="btn ghost" id="clearLedgerBtn" style="margin-right:auto;">Erase ledger</button>
+      <button class="btn ghost" id="closeTrustBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="teamModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Team</h3>
+      <p style="font-size:0.78rem;color:var(--ink-faint);">New: lets a teammate see and approve intentions you run as a team, not just you. This is new, real, multi account logic, worth testing yourself with a second account before trusting it with people you work with.</p>
+    </div>
+    <div class="modal-body">
+      <div id="teamNoTeam" style="display:none;">
+        <label style="display:block;font-size:0.78rem;color:var(--ink-faint);margin-bottom:8px;">You are not part of a team yet.</label>
+        <input id="newTeamName" type="text" placeholder="Team name" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);font-family:inherit;margin-bottom:8px;">
+        <button class="btn primary" id="createTeamBtn">Create team</button>
+      </div>
+      <div id="teamHasTeam" style="display:none;">
+        <div id="teamNameDisplay" style="font-weight:600;margin-bottom:6px;"></div>
+        <div id="teamMemberList" style="margin-bottom:14px;"></div>
+        <div id="teamInviteRow" style="display:none;">
+          <input id="inviteEmail" type="email" placeholder="teammate@example.com" style="width:60%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font-family:inherit;margin-right:6px;">
+          <select id="inviteRole" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 6px;color:var(--ink);margin-right:6px;">
+            <option value="approver">Approver</option>
+            <option value="member">Member (view only)</option>
+          </select>
+          <button class="btn ghost" id="inviteMemberBtn">Invite</button>
+        </div>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:14px;font-size:0.8rem;color:var(--ink-dim);">
+          <input type="checkbox" id="runAsTeamToggle">
+          Run my next intention as this team, visible to teammates
+        </label>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="closeTeamBtn">Close</button>
+    </div>
+  </div>
+</div>
+
+<div class="sim-tag"><span class="dot"></span>Every stage below runs a live AI reasoning call (open-weight model via Groq), gated by your real, persisted permission ledger. · <a href="mailto:YOUR-EMAIL@EXAMPLE.com?subject=Hybrid%20Octopus%20OS%20feedback" style="color:inherit;text-decoration:underline;">Send feedback</a></div>
 
 <script>
 'use strict';
 
-const FN_BASE = "/.netlify/functions";
-const STORAGE_KEY = "octopus_user_email";
+// ---- Fill these in with your own Supabase project's values ----
+// Project Settings → API in your Supabase dashboard.
+// The anon key is safe to expose client-side — it can only do what your
+// Row Level Security policies in supabase/schema.sql allow, which is
+// "a user can only touch their own rows."
+const SUPABASE_URL = 'https://uuywhribxowroxmkqmro.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_1CzzHwGsN1Wl69iRbeYhYA_CpOb66yU';
+// -----------------------------------------------------------------
+
+let supa = null;
+let currentUser = null;
+let currentSession = null;
+let selectedLanguage = 'en';
+try {
+  const savedLang = window.localStorage.getItem('hos_language');
+  if (savedLang) selectedLanguage = savedLang;
+} catch (e) {}
+
+function authedHeaders() {
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': 'Bearer ' + (currentSession ? currentSession.access_token : ''),
+  };
+}
+
+async function callFn(name, payload) {
+  const resp = await fetch('/.netlify/functions/' + name, {
+    method: 'POST',
+    headers: authedHeaders(),
+    body: JSON.stringify(payload || {}),
+  });
+  const data = await resp.json().catch(function () { return {}; });
+  if (!resp.ok) throw new Error((data && data.message) || (data && data.error) || ('request failed: ' + resp.status));
+  return data;
+}
+
+function initAuth() {
+  if (!window.supabase || SUPABASE_URL.indexOf('YOUR-PROJECT') !== -1) {
+    document.getElementById('authForm').style.display = 'none';
+    document.getElementById('authConfigWarning').style.display = 'block';
+    return;
+  }
+  supa = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  supa.auth.onAuthStateChange(function (event, session) {
+    currentSession = session;
+    currentUser = session ? session.user : null;
+    if (currentUser) {
+      document.getElementById('authGate').style.display = 'none';
+      loadUserData();
+    } else {
+      document.getElementById('authGate').style.display = 'flex';
+    }
+  });
+
+  supa.auth.getSession().then(function (res) {
+    const session = res && res.data && res.data.session;
+    if (session) {
+      currentSession = session;
+      currentUser = session.user;
+      document.getElementById('authGate').style.display = 'none';
+      loadUserData();
+    }
+  });
+
+  document.getElementById('authSendBtn').addEventListener('click', async function () {
+    const email = document.getElementById('authEmail').value.trim();
+    const statusEl = document.getElementById('authStatus');
+    if (!email) { statusEl.textContent = 'Enter an email first.'; return; }
+    statusEl.textContent = 'Sending…';
+    const { error } = await supa.auth.signInWithOtp({ email: email });
+    statusEl.textContent = error ? ('Error: ' + error.message) : 'Check your email for a sign-in link.';
+  });
+}
 
 const STAGE_NAMES = ['Intention','Understanding','Orchestration','Recommendation','Consequence','Approval','Action','Outcome','Learning'];
 let currentStage = 0;
-let currentUser = null;
-let session = { intention: '', run: null, execLog: [] };
+let session = {
+  intention: '',
+  understanding: null,
+  domain: null,
+  capabilities: [],
+  recommendation: null,
+  consequence: null,
+  execLog: [],
+  outcome: null,
+  learning: null,
+};
+let continuityLog = [];
+let memoryEnabled = true;
+let memoryItems = [];
+let permissionLedger = [];
+let storageAvailable = false;
 
 function escapeHtml(s){ const d=document.createElement('div'); d.innerText=s==null?'':String(s); return d.innerHTML; }
-function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
-function isValidEmail(email){ return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); }
 
-// ================= IDENTITY (real, verified via Didit) =================
-const identityStatus = document.getElementById('identityStatus');
-const identityOut = document.getElementById('identityControlsOut');
-const identityIn = document.getElementById('identityControlsIn');
-const emailInput = document.getElementById('emailInput');
-const enterBtn = document.getElementById('enterBtn');
-const signOutBtn = document.getElementById('signOutBtn');
-const signedInEmailEl = document.getElementById('signedInEmail');
-const PENDING_KEY = 'octopus_pending_didit_session';
-
-function setIdentityUI(){
-  const signedIn = !!currentUser;
-  identityOut.style.display = signedIn ? 'none' : 'flex';
-  identityIn.style.display = signedIn ? 'flex' : 'none';
-  if(signedIn){
-    identityStatus.textContent = '';
-    signedInEmailEl.textContent = 'Verified as ' + currentUser;
-    signedInEmailEl.classList.add('signed-in');
-  } else {
-    identityStatus.textContent = 'Verify your email to begin, a real check through Didit, once, then you stay signed in.';
-  }
-}
-async function authHeader(){
-  if(!currentUser) return {};
-  return { 'X-User-Email': currentUser };
-}
-function signIn(email){
-  currentUser = email;
-  try{ localStorage.setItem(STORAGE_KEY, email); }catch(e){}
-  setIdentityUI();
-  loadContinuityAndMemory();
-}
-function signOutLocal(){
-  currentUser = null;
-  try{ localStorage.removeItem(STORAGE_KEY); }catch(e){}
-  setIdentityUI();
-  loadContinuityAndMemory();
-}
-try{
-  const saved = localStorage.getItem(STORAGE_KEY);
-  if(saved && isValidEmail(saved)) currentUser = saved;
-}catch(e){}
-setIdentityUI();
-
-enterBtn.addEventListener('click', async function(){
-  const email = (emailInput.value || '').trim().toLowerCase();
-  if(!email){ alert('Enter an email address first'); return; }
-  if(!isValidEmail(email)){ alert("That doesn't look like a valid email address"); return; }
-  enterBtn.disabled = true; enterBtn.textContent = 'Starting…';
+// Loads this signed-in user's real rows from Postgres. Row Level Security
+// (see supabase/schema.sql) means this query can only ever return rows
+// where user_id = this user's own auth.uid() — a second user signed in on
+// another device physically cannot see these rows, enforced by the database.
+async function loadUserData(){
   try{
-    const res = await fetch(FN_BASE + '/didit-session', {
-      method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email })
-    });
-    const body = await res.json();
-    if(!res.ok){ alert(body.error || 'Could not start verification'); enterBtn.disabled = false; enterBtn.textContent = 'Enter'; return; }
-    if(body.alreadyVerified){
-      signIn(email);
-      enterBtn.disabled = false; enterBtn.textContent = 'Enter';
-      return;
-    }
-    try{ localStorage.setItem(PENDING_KEY, JSON.stringify({ sessionId: body.sessionId, email })); }catch(e){}
-    window.location.href = body.url;
-  }catch(e){
-    alert('Network error, could not reach the backend.');
-    enterBtn.disabled = false; enterBtn.textContent = 'Enter';
+    const [ledgerRes, memRes, intRes] = await Promise.all([
+      supa.from('permission_ledger').select('*').order('created_at', { ascending: false }).limit(100),
+      supa.from('memory_items').select('*').order('created_at', { ascending: false }).limit(100),
+      supa.from('intentions').select('*').order('created_at', { ascending: false }).limit(50),
+    ]);
+    permissionLedger = (ledgerRes.data || []).map(function(r){ return { id:r.id, time:r.created_at, stage:r.stage, action:r.action, intention:'', domain:'', permission:r.permission }; });
+    memoryItems = (memRes.data || []).map(function(r){ return { id:r.id, text:r.text, why:r.why }; });
+    continuityLog = (intRes.data || []).map(function(r){ return { id:r.id, goal:r.intention, domain:r.domain, status:r.status, time:new Date(r.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) }; });
+    storageAvailable = true;
+    document.getElementById('tkStorageBadge').textContent = 'real database, connected';
+    document.getElementById('tkStorageBadge').style.color = 'var(--signal)';
+  } catch(err){
+    storageAvailable = false;
+    document.getElementById('tkStorageBadge').textContent = 'database unavailable: ' + (err && err.message ? err.message : 'unknown error');
+    console.error(err);
   }
-});
-emailInput.addEventListener('keydown', function(e){ if(e.key==='Enter') enterBtn.click(); });
-signOutBtn.addEventListener('click', function(){ signOutLocal(); });
+  renderTrustLedger();
+  renderMemoryList();
+  renderContinuity();
+  claimPendingInvite().then(loadTeamData);
+}
 
-// ================= STAGE NAV =================
+let activeTeamId = null;
+let myTeam = null; // { id, name, ownerId, isOwner, members: [...] }
+
+// If this user's email has a pending team_members row with no user_id yet
+// (an invite sent before they ever signed in), link it to their account now
+// that we know who they are.
+async function claimPendingInvite(){
+  if(!supa || !currentUser || !currentUser.email) return;
+  try{
+    await supa.from('team_members').update({ user_id: currentUser.id }).eq('email', currentUser.email).is('user_id', null);
+  } catch(err){ console.error('claim invite failed', err); }
+}
+
+async function loadTeamData(){
+  if(!supa || !currentUser) return;
+  try{
+    const { data: memberships } = await supa.from('team_members').select('team_id, role').eq('user_id', currentUser.id);
+    if(!memberships || !memberships.length){ myTeam = null; renderTeamModal(); return; }
+    const teamId = memberships[0].team_id;
+    const myRole = memberships[0].role;
+    const { data: teamRow } = await supa.from('teams').select('*').eq('id', teamId).maybeSingle();
+    const { data: members } = await supa.from('team_members').select('*').eq('team_id', teamId);
+    myTeam = {
+      id: teamId,
+      name: teamRow ? teamRow.name : 'Team',
+      isOwner: teamRow ? teamRow.owner_id === currentUser.id : myRole === 'owner',
+      myRole: myRole,
+      members: members || [],
+    };
+  } catch(err){ console.error('load team failed', err); myTeam = null; }
+  renderTeamModal();
+}
+
+function renderTeamModal(){
+  const noTeam = document.getElementById('teamNoTeam');
+  const hasTeam = document.getElementById('teamHasTeam');
+  if(!myTeam){
+    noTeam.style.display = 'block';
+    hasTeam.style.display = 'none';
+    return;
+  }
+  noTeam.style.display = 'none';
+  hasTeam.style.display = 'block';
+  document.getElementById('teamNameDisplay').textContent = myTeam.name + (myTeam.isOwner ? ' (you own this team)' : ' (' + myTeam.myRole + ')');
+  document.getElementById('teamMemberList').innerHTML = myTeam.members.map(function(m){
+    return '<div style="font-size:0.82rem;color:var(--ink-dim);padding:4px 0;">' + escapeHtml(m.email) + ' — ' + escapeHtml(m.role) + (m.user_id ? '' : ' (invited, not yet joined)') + '</div>';
+  }).join('');
+  document.getElementById('teamInviteRow').style.display = myTeam.isOwner ? 'block' : 'none';
+}
+
+async function tkLogPermission(action, permissionText){
+  const entry = {
+    time: new Date().toISOString(),
+    stage: STAGE_NAMES[currentStage] || ('Stage ' + currentStage),
+    action: action,
+    intention: session.intention || '',
+    domain: session.domain || '',
+    permission: permissionText || '',
+  };
+  permissionLedger.unshift(entry);
+  renderTrustLedger();
+  if(!storageAvailable || !supa || !currentUser) return;
+  try{
+    const res = await callFn('ledger', {
+      intentionId: session.intentionRowId || null,
+      action: action,
+      stage: entry.stage,
+      permission: permissionText || '',
+    });
+    entry.hash = res && res.hash ? res.hash.slice(0, 10) : '';
+    renderTrustLedger();
+  } catch(err){ console.error('permission ledger write failed', err); }
+}
+
+function renderTrustLedger(){
+  const el = document.getElementById('trustLedgerList');
+  if(!el) return;
+  if(!permissionLedger.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:20px;">{no permission events logged yet, approve or reject something to see a real entry here}</div>'; return; }
+  const actionColor = { granted: 'var(--signal)', denied: 'var(--ink-faint)', revoked: 'var(--ink-dim)' };
+  el.innerHTML = permissionLedger.map(function(e){
+    return '<div class="mem-item"><div>' +
+      '<div class="mi-text"><span style="color:'+(actionColor[e.action]||'var(--ink)')+';font-family:\'IBM Plex Mono\',monospace;font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;">'+escapeHtml(e.action)+'</span> · '+escapeHtml(e.stage)+'</div>' +
+      '<div class="mi-why">'+escapeHtml(e.permission || e.intention)+'</div>' +
+      '<div class="mi-why" style="opacity:0.6;">'+new Date(e.time).toLocaleString()+(e.hash ? ' · #'+escapeHtml(e.hash) : '')+'</div>' +
+      '</div></div>';
+  }).join('');
+}
+function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+async function typewriterReveal(el, text, speedMs){
+  el.textContent = '';
+  for(let i=0;i<text.length;i++){
+    el.textContent += text[i];
+    if(i % 2 === 0) await sleep(speedMs || 12);
+  }
+}
+
 function renderStageRail(){
   const rail = document.getElementById('stageRail');
-  rail.innerHTML = STAGE_NAMES.map(function(name,i){
+  rail.innerHTML = STAGE_NAMES.map((name,i)=>{
     let cls = 'stage-dot';
     if(i < currentStage) cls += ' done';
     else if(i === currentStage) cls += ' active';
@@ -851,6 +963,7 @@ function renderStageRail(){
     return '<div class="'+cls+'"><span class="num">'+mark+'</span>'+name+'</div>';
   }).join('');
 }
+
 function goToStage(n){
   currentStage = n;
   document.querySelectorAll('.stage').forEach(function(s){
@@ -860,6 +973,8 @@ function goToStage(n){
   window.scrollTo({top:0, behavior:'smooth'});
 }
 
+// DOMAINS templated content removed — Understanding, Recommendation, Consequence,
+// Execution, Outcome, and Learning are now all live calls to /netlify/functions/*.
 const CAPABILITY_META = {
   reasoning:{label:'Reasoning', log:'Reasoning through the intention'},
   research:{label:'Research', log:'Researching relevant context'},
@@ -871,14 +986,15 @@ const CAPABILITY_META = {
   verification:{label:'Verification', log:'Verifying the recommendation holds together'},
 };
 
-// ================= STAGE 0: INTENTION =================
+
+
 const intentionInput = document.getElementById('intentionInput');
 const beginBtn = document.getElementById('beginBtn');
 const charHint = document.getElementById('charHint');
 
 intentionInput.addEventListener('input', function(){
   const len = intentionInput.value.length;
-  charHint.textContent = len + ' / 400';
+  charHint.textContent = len + ' / 220';
   beginBtn.disabled = intentionInput.value.trim().length < 8;
 });
 document.querySelectorAll('.example-chip').forEach(function(chip){
@@ -889,59 +1005,92 @@ document.querySelectorAll('.example-chip').forEach(function(chip){
   });
 });
 
-beginBtn.addEventListener('click', async function(){
-  if(!currentUser){ alert('Enter your email above first'); return; }
-  const intention = intentionInput.value.trim();
-  beginBtn.disabled = true;
-  beginBtn.innerHTML = 'Thinking…';
-  try{
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeader());
-    const res = await fetch(FN_BASE + '/orchestrate', { method:'POST', headers, body: JSON.stringify({ intention }) });
-    const body = await res.json();
-    if(!res.ok){ alert(body.error || 'Could not process this intention'); beginBtn.disabled = false; beginBtn.innerHTML = 'Begin <span>→</span>'; return; }
-    session = { intention, run: body.run, execLog: [] };
-    renderUnderstanding();
-    goToStage(1);
-  }catch(e){
-    alert('Network error, could not reach the backend.');
-  }
-  beginBtn.disabled = false;
-  beginBtn.innerHTML = 'Begin <span>→</span>';
+beginBtn.addEventListener('click', function(){
+  session = { intention: intentionInput.value.trim(), intentionRowId:null, understanding:null, domain:null, capabilities:[], recommendation:null, consequence:null, execSteps:[], execLog:[], outcome:null, learning:null };
+  goToStage(1);
+  runUnderstanding();
 });
+document.getElementById('retryUnderstandingBtn').addEventListener('click', runUnderstanding);
 
-// ================= STAGE 1: UNDERSTANDING =================
-function renderUnderstanding(){
-  const u = session.run.understanding || {};
-  document.getElementById('f-objective').value = u.objective || '';
-  document.getElementById('f-context').value = u.context || '';
-  document.getElementById('f-outcome').value = u.outcome || '';
-  document.getElementById('f-timeline').value = u.timeline || '';
-  document.getElementById('f-resources').value = u.resources || '';
-  document.getElementById('f-constraints').innerHTML = (u.constraints||[]).map(function(c){return '<li>'+escapeHtml(c)+'</li>';}).join('');
-  document.getElementById('f-risks').innerHTML = (u.risks||[]).map(function(r){return '<li>'+escapeHtml(r)+'</li>';}).join('');
-  document.getElementById('f-missing').textContent = u.missing || '';
-  document.getElementById('f-capabilities').innerHTML = (session.run.capabilities||[]).map(function(c){
-    return '<span class="cap-tag">'+(CAPABILITY_META[c] ? CAPABILITY_META[c].label : c)+'</span>';
-  }).join('');
+async function runUnderstanding(){
+  renderUnderstandingLoading();
+  document.getElementById('confirmUnderstandingBtn').style.display = 'none';
+  document.getElementById('retryUnderstandingBtn').style.display = 'none';
+  document.getElementById('liveBadge').textContent = 'live reasoning call — reasoning now…';
+  document.getElementById('liveBadge').style.color = 'var(--ink-dim)';
+
+  try{
+    const parsed = await callFn('understand', { intention: session.intention, language: selectedLanguage });
+    session.understanding = parsed;
+    session.domain = parsed.domain;
+    document.getElementById('liveBadge').textContent = 'live reasoning call — reasoned live';
+    document.getElementById('liveBadge').style.color = 'var(--signal)';
+    document.getElementById('confirmUnderstandingBtn').style.display = '';
+    renderUnderstanding();
+
+    if(supa && currentUser){
+      try{
+        const { data } = await supa.from('intentions').insert({
+          user_id: currentUser.id, intention: session.intention, domain: session.domain,
+          understanding: parsed, status: 'in_progress', team_id: activeTeamId || null,
+        }).select('id').single();
+        if(data) session.intentionRowId = data.id;
+        loadUserData();
+      } catch(err){ console.error('failed to save intention row', err); }
+    }
+  } catch(err){
+    document.getElementById('liveBadge').textContent = 'live call failed: ' + (err && err.message ? err.message : 'unknown error');
+    document.getElementById('liveBadge').style.color = 'var(--risk)';
+    ['f-objective','f-context','f-outcome','f-timeline','f-resources'].forEach(function(id){
+      document.getElementById(id).value = 'Nothing to show — the live call failed, nothing here is templated as a fallback.';
+    });
+    document.getElementById('f-constraints').innerHTML = '';
+    document.getElementById('f-risks').innerHTML = '';
+    document.getElementById('f-missing').textContent = 'Check that SUPABASE_URL/ANON_KEY are set and you are signed in, and that GROQ_API_KEY is set in Netlify.';
+    document.getElementById('f-capabilities').innerHTML = '';
+    document.getElementById('retryUnderstandingBtn').style.display = '';
+  }
 }
+
+function renderUnderstandingLoading(){
+  ['f-objective','f-context','f-outcome','f-timeline','f-resources'].forEach(function(id){
+    document.getElementById(id).value = 'Reasoning live about your intention…';
+  });
+  document.getElementById('f-constraints').innerHTML = '<li>Waiting on the model…</li>';
+  document.getElementById('f-risks').innerHTML = '<li>Waiting on the model…</li>';
+  document.getElementById('f-missing').textContent = '…';
+  document.getElementById('f-capabilities').innerHTML = '';
+}
+
+function renderUnderstanding(){
+  const u = session.understanding;
+  document.getElementById('f-objective').value = u.objective;
+  document.getElementById('f-context').value = u.context;
+  document.getElementById('f-outcome').value = u.outcome;
+  document.getElementById('f-timeline').value = u.timeline;
+  document.getElementById('f-resources').value = u.resources;
+  document.getElementById('f-constraints').innerHTML = u.constraints.map(function(c){return '<li>'+escapeHtml(c)+'</li>';}).join('');
+  document.getElementById('f-risks').innerHTML = u.risks.map(function(r){return '<li>'+escapeHtml(r)+'</li>';}).join('');
+  document.getElementById('f-missing').textContent = u.missing;
+  document.getElementById('f-capabilities').innerHTML = u.capabilities.map(function(c){return '<span class="cap-tag">'+CAPABILITY_META[c].label+'</span>';}).join('');
+}
+
 document.getElementById('backToIntentionBtn').addEventListener('click', function(){ goToStage(0); });
 document.getElementById('confirmUnderstandingBtn').addEventListener('click', function(){
-  session.run.understanding = Object.assign({}, session.run.understanding, {
-    objective: document.getElementById('f-objective').value,
-    context: document.getElementById('f-context').value,
-    outcome: document.getElementById('f-outcome').value,
-    timeline: document.getElementById('f-timeline').value,
-    resources: document.getElementById('f-resources').value,
-  });
+  session.understanding.objective = document.getElementById('f-objective').value;
+  session.understanding.context = document.getElementById('f-context').value;
+  session.understanding.outcome = document.getElementById('f-outcome').value;
+  session.understanding.timeline = document.getElementById('f-timeline').value;
+  session.understanding.resources = document.getElementById('f-resources').value;
+  session.capabilities = session.understanding.capabilities.slice();
   runOrchestration();
   goToStage(2);
 });
 
-// ================= STAGE 2: ORCHESTRATION =================
 function layoutConstellation(){
   const wrap = document.getElementById('constellation');
   wrap.querySelectorAll('.const-node, .const-line').forEach(function(n){ n.remove(); });
-  const caps = session.run.capabilities || ['reasoning','verification'];
+  const caps = session.capabilities;
   const n = caps.length;
   const R = 168;
   const centerX = wrap.clientWidth/2 || 260, centerY = 210;
@@ -964,306 +1113,316 @@ function layoutConstellation(){
     node.id = 'node-'+cap;
     node.style.left = (x-48)+'px';
     node.style.top = (y-22)+'px';
-    const meta = CAPABILITY_META[cap] || {label:cap};
-    node.innerHTML = '<div class="node-dot">'+meta.label.slice(0,2).toUpperCase()+'</div><div class="node-label">'+meta.label+'</div>';
+    node.innerHTML = '<div class="node-dot">'+CAPABILITY_META[cap].label.slice(0,2).toUpperCase()+'</div><div class="node-label">'+CAPABILITY_META[cap].label+'</div>';
     wrap.appendChild(node);
   });
   document.getElementById('constIntentionLabel').textContent = session.intention.length > 40 ? session.intention.slice(0,40)+'…' : session.intention;
 }
+
 async function runOrchestration(){
   layoutConstellation();
   const log = document.getElementById('orchLog');
   log.innerHTML = '';
   document.getElementById('orchContinueRow').style.display = 'none';
-  await sleep(250);
-  const caps = session.run.capabilities || ['reasoning','verification'];
-  for(let i=0;i<caps.length;i++){
-    const cap = caps[i];
+  await sleep(300);
+  // These nodes visualize the capabilities Understanding genuinely selected
+  // live — nothing here is a fixed per-domain list anymore.
+  for(let i=0;i<session.capabilities.length;i++){
+    const cap = session.capabilities[i];
     const node = document.getElementById('node-'+cap);
     const line = document.getElementById('line-'+cap);
-    if(node) node.classList.add('active');
-    if(line) line.classList.add('active');
-    const meta = CAPABILITY_META[cap] || {log:cap};
+    node.classList.add('active'); line.classList.add('active');
     const row = document.createElement('div');
     row.className = 'line';
-    row.innerHTML = '<span class="chk">▸</span>'+meta.log+'…';
+    row.innerHTML = '<span class="chk">▸</span>'+CAPABILITY_META[cap].log+'…';
     log.appendChild(row);
-    await sleep(480);
-    if(node){ node.classList.remove('active'); node.classList.add('done'); }
+    await sleep(500);
+    node.classList.remove('active'); node.classList.add('done');
     row.classList.add('done');
-    row.innerHTML = '<span class="chk">✓</span>'+meta.log+', done.';
+    row.innerHTML = '<span class="chk">✓</span>'+CAPABILITY_META[cap].log+', done.';
   }
-  await sleep(150);
-  document.getElementById('orchContinueRow').style.display = 'flex';
+  const statusRow = document.createElement('div');
+  statusRow.className = 'line';
+  statusRow.id = 'orchReasoningRow';
+  log.appendChild(statusRow);
+
+  const thinkingPhases = [
+    'Weighing what you actually asked for…',
+    'Checking what has worked for you before…',
+    'Drafting the strongest single recommendation…',
+    'Stress-testing it for what could go wrong…',
+  ];
+  let phaseIdx = 0;
+  statusRow.innerHTML = '<span class="chk">▸</span>' + thinkingPhases[0];
+  const phaseTimer = setInterval(function(){
+    phaseIdx = (phaseIdx + 1) % thinkingPhases.length;
+    statusRow.innerHTML = '<span class="chk">▸</span>' + thinkingPhases[phaseIdx];
+  }, 1100);
+
+  try{
+    session.recommendation = await callFn('recommend', { intention: session.intention, understanding: session.understanding, language: selectedLanguage });
+    session.consequence = await callFn('consequence', { intention: session.intention, recommendation: session.recommendation, language: selectedLanguage });
+    clearInterval(phaseTimer);
+    statusRow.innerHTML = '<span class="chk">✓</span>Live recommendation ready.';
+    document.getElementById('orchContinueRow').style.display = 'flex';
+  } catch(err){
+    clearInterval(phaseTimer);
+    statusRow.innerHTML = '<span class="chk">✕</span>Live call failed: '+escapeHtml(err && err.message ? err.message : 'unknown error');
+    const retryRow = document.createElement('div');
+    retryRow.className = 'btn-row';
+    retryRow.style.marginTop = '14px';
+    const retryBtn = document.createElement('button');
+    retryBtn.className = 'btn ghost';
+    retryBtn.textContent = '↻ Retry';
+    retryBtn.addEventListener('click', function(){ retryRow.remove(); statusRow.remove(); runOrchestration(); });
+    retryRow.appendChild(retryBtn);
+    log.appendChild(retryRow);
+  }
 }
 document.getElementById('toRecommendationBtn').addEventListener('click', function(){ renderRecommendation(); goToStage(3); });
 window.addEventListener('resize', function(){ if(currentStage===2) layoutConstellation(); });
 
-// ================= STAGE 3: RECOMMENDATION =================
 function renderRecommendation(){
-  const run = session.run;
-  const r = run.recommendation || {};
-
-  const tierEl = document.getElementById('riskTierBanner');
-  tierEl.className = 'risk-tier-banner tier-' + (run.risk_tier || 'LOW').toLowerCase();
-  document.getElementById('riskTierLabel').textContent = (run.risk_tier || 'LOW') + ' RISK';
-  document.getElementById('riskTierReasoning').textContent = run.risk_tier_reasoning || '';
-
-  document.getElementById('recoHeadline').textContent = '"' + (r.headline||'') + '"';
-  document.getElementById('confidenceFill').style.width = (r.confidence||0) + '%';
-  document.getElementById('confidenceValue').textContent = (r.confidence||0) + '%, not certainty';
-  document.getElementById('recoReasoning').innerHTML = (r.reasoning||[]).map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
-  document.getElementById('recoRisks').innerHTML = (r.risks||[]).map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
-  document.getElementById('recoAlternatives').innerHTML = (r.alternatives||[]).map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
-  renderEvidenceList(r.evidence||[]);
-
-  const assumptionsEl = document.getElementById('assumptionList');
-  const assumptions = run.assumptions || [];
-  assumptionsEl.innerHTML = assumptions.length ? assumptions.map(function(a){
-    return '<div class="assumption-row"><div class="a-top"><span class="a-text">'+escapeHtml(a.assumption)+'</span><span class="assumption-status '+a.status+'">'+a.status+'</span></div>'+
-      '<div class="a-meta"><b>Importance:</b> '+a.importance+' &nbsp; <b>What would falsify it:</b> '+escapeHtml(a.falsifier||'not stated')+' &nbsp; <b>If wrong:</b> '+escapeHtml(a.impact_if_wrong||'not stated')+'</div></div>';
-  }).join('') : '<div class="val" style="opacity:0.6;">No assumptions were surfaced for this one.</div>';
-
-  const ub = run.uncertainty_budget || {};
-  const dims = ['evidence','source_reliability','interpretation','assumptions','temporal','outcome'];
-  const dimLabels = {evidence:'Evidence', source_reliability:'Source reliability', interpretation:'Interpretation', assumptions:'Assumptions', temporal:'Temporal', outcome:'Outcome'};
-  document.getElementById('uncertaintyGrid').innerHTML = dims.map(function(d){
-    const level = ub[d] || 'medium';
-    return '<span class="uncertainty-pill '+level+'">'+dimLabels[d]+': '+level+'</span>';
-  }).join('');
-  document.getElementById('uncertaintySummary').textContent = ub.summary || '';
-
-  const rw = run.research_worthiness || {};
-  document.getElementById('researchVerdict').textContent = (rw.verdict || 'low_value').replace(/_/g,' ');
-  document.getElementById('researchReasoning').textContent = rw.reasoning || '';
-
-  const dis = run.dissent || {};
-  document.getElementById('dissentText').textContent = dis.material
-    ? (dis.steelman_alternative + (dis.reasoning ? ' — ' + dis.reasoning : ''))
-    : (dis.reasoning || 'No material dissent found for this recommendation.');
-}
-function renderEvidenceList(list){
-  const el = document.getElementById('recoEvidence');
-  if(!list.length){ el.innerHTML = '<li style="opacity:0.6;">No evidence items returned.</li>'; return; }
-  el.innerHTML = list.map(function(item){
-    const text = typeof item === 'string' ? item : (item.text||'');
-    const url = (item && item.source_url) ? item.source_url : null;
-    if(url){
-      let host = url;
-      try{ host = new URL(url).hostname.replace(/^www\./,''); }catch(e){}
-      return '<li>'+escapeHtml(text)+' — <a href="'+escapeHtml(url)+'" target="_blank" rel="noopener noreferrer" style="color:var(--signal); text-decoration:underline;">'+escapeHtml(host)+' ↗</a></li>';
-    }
-    return '<li>'+escapeHtml(text)+' <span style="opacity:0.55; font-size:0.8em;">(internal, no public link)</span></li>';
-  }).join('');
+  const r = session.recommendation;
+  typewriterReveal(document.getElementById('recoHeadline'), '"' + r.headline + '"', 10);
+  document.getElementById('confidenceFill').style.width = r.confidence + '%';
+  document.getElementById('confidenceValue').textContent = r.confidence + '%, not certainty';
+  document.getElementById('recoReasoning').innerHTML = r.reasoning.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
+  document.getElementById('recoEvidence').innerHTML = r.evidence.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
+  document.getElementById('recoRisks').innerHTML = r.risks.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
+  document.getElementById('recoAlternatives').innerHTML = r.alternatives.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
+  const memNote = document.getElementById('recoMemoryNote');
+  if(r.memoryApplied && r.memoryApplied.length){
+    memNote.innerHTML = '◈ Informed by something learned from you before: ' + r.memoryApplied.map(escapeHtml).join('; ');
+  } else if(r.memoryConsidered){
+    memNote.textContent = '◈ Checked ' + r.memoryConsidered + ' past lesson' + (r.memoryConsidered===1?'':'s') + ', none applied directly here.';
+  } else {
+    memNote.textContent = '';
+  }
 }
 document.getElementById('toConsequenceBtn').addEventListener('click', function(){ renderConsequence(); goToStage(4); });
 
-// ================= STAGE 4: CONSEQUENCE =================
 function renderConsequence(){
-  const c = session.run.consequence || {};
-  document.getElementById('cp-expected').textContent = c.expected || '';
-  document.getElementById('cp-risks').textContent = c.risks || '';
-  document.getElementById('cp-alternatives').textContent = c.alternatives || '';
-  document.getElementById('cp-unknowns').textContent = c.unknowns || '';
-  document.getElementById('cp-permission').textContent = c.permission || '';
+  const c = session.consequence;
+  document.getElementById('cp-expected').textContent = c.expected;
+  document.getElementById('cp-risks').textContent = c.risks;
+  document.getElementById('cp-alternatives').textContent = c.alternatives;
+  document.getElementById('cp-unknowns').textContent = c.unknowns;
+  document.getElementById('cp-permission').textContent = c.permission;
+  const badge = document.getElementById('cp-risk-badge');
+  const riskStyle = {
+    low: 'color:var(--ink-faint);font-weight:400;',
+    medium: 'color:var(--ink-dim);font-weight:600;',
+    high: 'color:var(--risk);font-weight:700;',
+  };
+  const level = c.riskLevel || 'medium';
+  badge.innerHTML = '<span style="'+(riskStyle[level]||riskStyle.medium)+'">● Risk level: '+escapeHtml(level)+'</span>' +
+    (c.requiresExtraConfirm ? ' <span style="color:var(--ink-faint);font-weight:400;">— extra confirmation required before approval</span>' : '');
 }
 document.getElementById('toApprovalBtn').addEventListener('click', function(){
-  document.getElementById('authorizeLine').textContent = '"I am authorizing Octopus to proceed: ' + (session.run.recommendation ? session.run.recommendation.headline : '') + '"';
+  document.getElementById('authorizeLine').textContent = '"I am authorizing Octopus to proceed: ' + session.recommendation.headline + '"';
   document.getElementById('whyDetail').classList.remove('open');
   document.getElementById('evidenceDetail').classList.remove('open');
   document.getElementById('altDetail').classList.remove('open');
-  document.getElementById('verbResult').classList.remove('open');
+  const needsExtra = !!(session.consequence && session.consequence.requiresExtraConfirm);
+  const row = document.getElementById('extraConfirmRow');
+  const check = document.getElementById('extraConfirmCheck');
+  const approveBtn = document.getElementById('approveBtn');
+  row.style.display = needsExtra ? 'block' : 'none';
+  check.checked = false;
+  approveBtn.disabled = needsExtra;
+  approveBtn.style.opacity = needsExtra ? '0.5' : '1';
   goToStage(5);
 });
+document.getElementById('extraConfirmCheck').addEventListener('change', function(e){
+  document.getElementById('approveBtn').disabled = !e.target.checked;
+  document.getElementById('approveBtn').style.opacity = e.target.checked ? '1' : '0.5';
+});
 
-// ================= STAGE 5: APPROVAL (Human Override Always) =================
 document.getElementById('askWhyBtn').addEventListener('click', function(){
   const el = document.getElementById('whyDetail');
-  el.innerHTML = '<b>Why this recommendation:</b><br>' + (session.run.recommendation.reasoning||[]).map(escapeHtml).join('<br>');
+  el.innerHTML = '<b>Why this recommendation:</b><br>' + session.recommendation.reasoning.map(escapeHtml).join('<br>');
   el.classList.toggle('open');
 });
 document.getElementById('viewEvidenceBtn').addEventListener('click', function(){
   const el = document.getElementById('evidenceDetail');
-  const ev = session.run.recommendation.evidence || [];
-  el.innerHTML = '<b>Evidence:</b><br>' + ev.map(function(item){ return escapeHtml(typeof item==='string'?item:item.text); }).join('<br>');
+  el.innerHTML = '<b>Evidence:</b><br>' + session.recommendation.evidence.map(escapeHtml).join('<br>');
   el.classList.toggle('open');
 });
 document.getElementById('viewAltBtn').addEventListener('click', function(){
   const el = document.getElementById('altDetail');
-  el.innerHTML = '<b>Alternatives considered:</b><br>' + (session.run.recommendation.alternatives||[]).map(escapeHtml).join('<br>');
+  el.innerHTML = '<b>Alternatives considered:</b><br>' + session.recommendation.alternatives.map(escapeHtml).join('<br>');
   el.classList.toggle('open');
 });
-
-async function callResolve(verb, note){
-  if(!currentUser){ alert('Enter your email above first'); return null; }
-  try{
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeader());
-    const res = await fetch(FN_BASE + '/resolve', { method:'POST', headers, body: JSON.stringify({ runId: session.run.id, verb: verb, note: note||null }) });
-    const body = await res.json();
-    if(!res.ok){ alert(body.error || 'Could not record that decision'); return null; }
-    session.run = body.run;
-    return body.run;
-  }catch(e){
-    alert('Network error, could not reach the backend.');
-    return null;
-  }
-}
-
-document.getElementById('approveBtn').addEventListener('click', async function(){
-  const run = await callResolve('APPROVE');
-  if(!run) return;
+document.getElementById('modifyBtn').addEventListener('click', function(){
+  goToStage(1);
+});
+document.getElementById('rejectBtn').addEventListener('click', async function(){
+  tkLogPermission('denied', session.consequence ? session.consequence.permission : '');
+  addContinuityEntry('rejected');
+  await runOutcomeAndLearning({ rejected: true });
+  goToStage(8);
+});
+document.getElementById('approveBtn').addEventListener('click', function(){
+  const needsExtra = !!(session.consequence && session.consequence.requiresExtraConfirm);
+  if(needsExtra && !document.getElementById('extraConfirmCheck').checked) return;
+  tkLogPermission('granted', session.consequence ? session.consequence.permission : '');
   goToStage(6);
   runExecution();
 });
-document.getElementById('rejectBtn').addEventListener('click', async function(){
-  const run = await callResolve('REJECT');
-  if(!run) return;
-  loadContinuityAndMemory();
-  renderOutcomeFromRun();
-  renderLearningFromRun();
-  goToStage(8);
-});
-document.getElementById('modifyBtn').addEventListener('click', async function(){
-  const note = prompt('What should be corrected before this is reconsidered?') || '';
-  const run = await callResolve('MODIFY', note);
-  if(!run) return;
-  goToStage(1);
-});
-document.getElementById('escalateBtn').addEventListener('click', async function(){
-  const note = prompt('Optional note for whoever picks this up:') || '';
-  const run = await callResolve('ESCALATE', note);
-  if(!run) return;
-  const el = document.getElementById('verbResult');
-  el.textContent = 'Escalated. If a notification channel is configured for this deployment, a message was just sent with a link to this decision.';
-  el.classList.add('open');
-});
-document.getElementById('pauseBtn').addEventListener('click', async function(){
-  const run = await callResolve('PAUSE');
-  if(!run) return;
-  const el = document.getElementById('verbResult');
-  el.textContent = 'Paused. Nothing proceeds from here until you come back and choose Approve, Modify, or Reject.';
-  el.classList.add('open');
-});
-document.getElementById('requestEvidenceBtn').addEventListener('click', async function(){
-  const btn = document.getElementById('requestEvidenceBtn');
-  btn.disabled = true; btn.textContent = 'Searching…';
-  const run = await callResolve('REQUEST_EVIDENCE');
-  btn.disabled = false; btn.textContent = 'Request evidence';
-  if(!run) return;
-  const el = document.getElementById('verbResult');
-  el.textContent = 'New evidence was gathered and added below.';
-  el.classList.add('open');
-  renderEvidenceList(run.recommendation.evidence || []);
-});
 
-// ================= STAGE 6: EXECUTION =================
 let execPaused = false, execStopped = false;
 async function runExecution(){
   execPaused = false; execStopped = false;
-  const steps = session.run.action_steps && session.run.action_steps.length ? session.run.action_steps : ['Preparing the approved plan'];
   const stepsEl = document.getElementById('execSteps');
-  stepsEl.innerHTML = steps.map(function(s,i){ return '<div class="exec-step" id="exec-'+i+'"><span class="es-mark"></span>'+escapeHtml(s)+'</div>'; }).join('');
+  stepsEl.innerHTML = '<div class="drawer-empty">Generating a live, specific action plan…</div>';
   document.getElementById('execProgressFill').style.width = '0%';
   document.getElementById('pauseExecBtn').textContent = 'Pause';
   session.execLog = [];
+
+  const emailPanel = document.getElementById('realEmailPanel');
+  const isEmailAction = !!(session.understanding && session.understanding.actionType === 'email');
+  emailPanel.style.display = isEmailAction ? 'block' : 'none';
+  document.getElementById('realEmailStatus').textContent = '';
+  if (isEmailAction) {
+    document.getElementById('realEmailSubject').value = session.recommendation ? session.recommendation.headline : '';
+    document.getElementById('realEmailBody').value = 'Regarding: ' + session.intention + '\n\n' + (session.recommendation ? session.recommendation.headline : '');
+  }
+
+  let steps;
+  try{
+    const res = await callFn('execute', { intention: session.intention, recommendation: session.recommendation, language: selectedLanguage });
+    steps = res.steps;
+  } catch(err){
+    stepsEl.innerHTML = '<div class="drawer-empty">Live plan generation failed: '+escapeHtml(err && err.message ? err.message : 'unknown error')+'. <button class="btn ghost" id="retryExecBtn" style="margin-left:8px;">↻ Retry</button></div>';
+    document.getElementById('retryExecBtn').addEventListener('click', runExecution);
+    return;
+  }
+  session.execSteps = steps;
+  stepsEl.innerHTML = steps.map(function(s,i){ return '<div class="exec-step" id="exec-'+i+'"><span class="es-mark"></span>'+escapeHtml(s)+'</div>'; }).join('');
 
   for(let i=0;i<steps.length;i++){
     if(execStopped) return;
     while(execPaused){ await sleep(200); if(execStopped) return; }
     const row = document.getElementById('exec-'+i);
     row.classList.add('active');
-    await sleep(650);
+    await sleep(750);
     if(execStopped) return;
     row.classList.remove('active'); row.classList.add('done');
     row.querySelector('.es-mark').textContent = '✓';
     session.execLog.push(steps[i] + ', done.');
     document.getElementById('execProgressFill').style.width = (((i+1)/steps.length)*100)+'%';
   }
-  await sleep(250);
-  await finalizeOutcome(null);
+  await runOutcomeAndLearning({});
   goToStage(7);
 }
 document.getElementById('pauseExecBtn').addEventListener('click', function(){
   execPaused = !execPaused;
   document.getElementById('pauseExecBtn').textContent = execPaused ? 'Resume' : 'Pause';
 });
+document.getElementById('sendRealEmailBtn').addEventListener('click', async function(){
+  const statusEl = document.getElementById('realEmailStatus');
+  const to = document.getElementById('realEmailTo').value.trim();
+  const subject = document.getElementById('realEmailSubject').value.trim();
+  const text = document.getElementById('realEmailBody').value.trim();
+  if(!to || !subject || !text){ statusEl.textContent = 'Fill in recipient, subject, and body first.'; return; }
+  statusEl.textContent = 'Sending…';
+  try{
+    const res = await callFn('send-email', { to: to, subject: subject, text: text });
+    statusEl.textContent = 'Sent. Message id: ' + (res.id || 'unknown');
+    session.execLog.push('Real email sent to ' + to + ' (id: ' + (res.id || 'unknown') + ').');
+  } catch(err){
+    statusEl.textContent = 'Failed: ' + (err && err.message ? err.message : 'unknown error');
+    session.execLog.push('Real email send failed: ' + (err && err.message ? err.message : 'unknown error'));
+  }
+});
 document.getElementById('stopExecBtn').addEventListener('click', async function(){
   execStopped = true;
-  await callResolve('PAUSE');
-  await finalizeOutcome('Stopped mid-execution, by the requester\'s choice.');
-  loadContinuityAndMemory();
-  renderOutcomeFromRun();
-  renderLearningFromRun();
+  tkLogPermission('revoked', 'stopped an in-progress execution before it finished');
+  addContinuityEntry('stopped mid-execution');
+  await runOutcomeAndLearning({ stoppedEarly: true });
   goToStage(8);
 });
 
-// ================= STAGE 7: OUTCOME (Reality-Based Learning Loop) =================
-async function finalizeOutcome(forcedNote){
-  if(!currentUser) return;
+// Calls the real outcome and learning functions back-to-back, grounded only
+// in the actual execLog for this run (or its absence, if rejected/stopped).
+async function runOutcomeAndLearning(flags){
   try{
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeader());
-    const res = await fetch(FN_BASE + '/outcome', {
-      method:'POST', headers,
-      body: JSON.stringify({ runId: session.run.id, userNote: forcedNote, executionLog: session.execLog })
+    session.outcome = await callFn('outcome', {
+      intention: session.intention,
+      recommendation: session.recommendation,
+      execLog: session.execLog,
+      userNote: session.outcome ? session.outcome.userNote : null,
+      stoppedEarly: !!flags.stoppedEarly,
+      rejected: !!flags.rejected,
+      language: selectedLanguage,
     });
-    const body = await res.json();
-    if(res.ok) session.run = body.run;
-  }catch(e){ /* outcome capture is best effort here, retried explicitly at stage 7 */ }
-  renderOutcomeFromRun();
+  } catch(err){
+    session.outcome = { expected: session.consequence ? session.consequence.expected : '', actual: 'Live outcome call failed: ' + (err && err.message ? err.message : 'unknown error'), succeeded: '', failed: '' };
+  }
+  renderOutcome();
+  try{
+    session.learning = await callFn('learn', { intention: session.intention, outcome: session.outcome, language: selectedLanguage });
+  } catch(err){
+    session.learning = { pattern: 'Live learning call failed: ' + (err && err.message ? err.message : 'unknown error'), proposal: 'Nothing to propose — retry from the Trust Kernel button once the connection is fixed.' };
+  }
+  session.learning.domain = session.domain;
+  renderLearning();
+  if(session.intentionRowId && supa){
+    supa.from('intentions').update({ exec_steps: session.execSteps, exec_log: session.execLog, outcome: session.outcome, updated_at: new Date().toISOString() }).eq('id', session.intentionRowId).then(function(){}, function(){});
+  }
 }
-function renderOutcomeFromRun(){
-  const o = session.run.outcome || {};
-  document.getElementById('oc-expected').textContent = o.expected || (session.run.consequence ? session.run.consequence.expected : '');
-  document.getElementById('oc-actual').textContent = o.actual || '';
-  document.getElementById('oc-succeeded').textContent = session.execLog.length ? (session.execLog.length + ' of ' + (session.run.action_steps||[]).length + ' planned steps completed.') : 'Not applicable.';
-  document.getElementById('oc-failed').textContent = 'Nothing flagged automatically, tell Octopus below if reality looked different.';
+
+function renderOutcome(){
+  const o = session.outcome;
+  document.getElementById('oc-expected').textContent = o.expected;
+  document.getElementById('oc-actual').textContent = o.actual;
+  document.getElementById('oc-succeeded').textContent = o.succeeded;
+  document.getElementById('oc-failed').textContent = o.failed;
   document.getElementById('outcomeUserNote').value = '';
 }
-document.getElementById('toLearningBtn').addEventListener('click', async function(){
+document.getElementById('toLearningBtn').addEventListener('click', function(){
   const note = document.getElementById('outcomeUserNote').value.trim();
-  const btn = document.getElementById('toLearningBtn');
-  btn.disabled = true; btn.textContent = 'Capturing…';
-  try{
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeader());
-    const res = await fetch(FN_BASE + '/outcome', {
-      method:'POST', headers,
-      body: JSON.stringify({ runId: session.run.id, userNote: note || null, executionLog: session.execLog })
-    });
-    const body = await res.json();
-    if(res.ok) session.run = body.run;
-  }catch(e){ /* fall through, show whatever we already have */ }
-  btn.disabled = false; btn.innerHTML = 'Capture learning <span>→</span>';
-  loadContinuityAndMemory();
-  renderLearningFromRun();
+  if(note) session.outcome.userNote = note;
+  addContinuityEntry('completed');
   goToStage(8);
 });
 
-// ================= STAGE 8: LEARNING =================
-function renderLearningFromRun(){
-  const run = session.run;
-  const l = run.learning || { pattern: 'No learning generated yet.', proposal: '', calibration: 'unclear' };
+function renderLearning(){
+  const l = session.learning;
   const chain = document.getElementById('learnChain');
   chain.innerHTML =
-    '<div class="learn-step"><span class="ls-num">01</span><div class="ls-body"><h4>Outcome captured</h4><p>'+escapeHtml((run.outcome&&run.outcome.actual)||'')+'</p></div></div>' +
-    '<div class="learn-step"><span class="ls-num">02</span><div class="ls-body"><h4>Pattern identified</h4><p>'+escapeHtml(l.pattern||'')+'</p></div></div>' +
-    '<div class="learn-step"><span class="ls-num">03</span><div class="ls-body"><h4>Learning proposed</h4><p>'+escapeHtml(l.proposal||'')+'</p></div></div>' +
-    '<div class="learn-step"><span class="ls-num">04</span><div class="ls-body"><h4>Calibration</h4><p>The original confidence was <b>'+escapeHtml(l.calibration||'unclear')+'</b> against what actually happened.</p></div></div>' +
-    '<div class="learn-step"><span class="ls-num">05</span><div class="ls-body"><h4>Your approval</h4><p>Nothing is kept as memory from this until you approve it below.</p></div></div>';
+    '<div class="learn-step"><span class="ls-num">01</span><div class="ls-body"><h4>Outcome captured</h4><p>'+escapeHtml(session.outcome.actual)+'</p></div></div>' +
+    '<div class="learn-step"><span class="ls-num">02</span><div class="ls-body"><h4>Pattern identified</h4><p>'+escapeHtml(l.pattern)+'</p></div></div>' +
+    '<div class="learn-step"><span class="ls-num">03</span><div class="ls-body"><h4>Learning proposed</h4><p>'+escapeHtml(l.proposal)+'</p></div></div>' +
+    '<div class="learn-step"><span class="ls-num">04</span><div class="ls-body"><h4>Your approval</h4><p>Nothing is remembered from this until you approve it below.</p></div></div>';
   document.getElementById('learnApprovalText').innerHTML = 'Required permission: <b>remember this pattern and use it to shape future recommendations for similar intentions.</b>';
   document.getElementById('newIntentionRow').style.display = 'none';
   document.getElementById('approveLearningBtn').style.display = '';
   document.getElementById('skipLearningBtn').style.display = '';
 }
 document.getElementById('approveLearningBtn').addEventListener('click', async function(){
-  try{
-    const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeader());
-    await fetch(FN_BASE + '/forget-memory', { method:'POST', headers, body: JSON.stringify({ runId: session.run.id, approved: true }) });
-  }catch(e){}
-  loadContinuityAndMemory();
+  if(memoryEnabled){
+    const item = {
+      text: session.learning.proposal,
+      why: 'From an intention in ' + session.learning.domain + ', approved ' + new Date().toLocaleDateString(),
+    };
+    memoryItems.unshift(item);
+    renderMemoryList();
+    if(storageAvailable && supa && currentUser){
+      try{
+        await supa.from('memory_items').insert({ user_id: currentUser.id, text: item.text, why: item.why, domain: session.learning.domain });
+      } catch(err){ console.error('memory write failed', err); }
+    }
+  }
+  tkLogPermission('granted', 'remember this pattern and use it to shape future recommendations for similar intentions');
+  if(session.intentionRowId && supa) supa.from('intentions').update({ status:'completed', learning: session.learning, updated_at: new Date().toISOString() }).eq('id', session.intentionRowId).then(function(){}, function(){});
   finishLearning('Learning approved and remembered.');
 });
 document.getElementById('skipLearningBtn').addEventListener('click', function(){
-  finishLearning("Nothing remembered from this run, by your choice.");
+  tkLogPermission('denied', 'remember this pattern and use it to shape future recommendations for similar intentions');
+  if(session.intentionRowId && supa) supa.from('intentions').update({ status:'completed', learning: session.learning, updated_at: new Date().toISOString() }).eq('id', session.intentionRowId).then(function(){}, function(){});
+  finishLearning('Nothing remembered from this run, by your choice.');
 });
 function finishLearning(msg){
   document.getElementById('learnApprovalText').innerHTML = msg;
@@ -1273,128 +1432,227 @@ function finishLearning(msg){
 }
 document.getElementById('newIntentionBtn').addEventListener('click', function(){
   intentionInput.value = '';
-  charHint.textContent = '0 / 400';
+  charHint.textContent = '0 / 220';
   beginBtn.disabled = true;
   goToStage(0);
 });
 
-// ================= HUMAN CONTINUITY + MEMORY (real, persisted) =================
-async function loadContinuityAndMemory(){
-  const listEl = document.getElementById('continuityList');
-  const memEl = document.getElementById('memoryList');
-  if(!currentUser){
-    listEl.innerHTML = '<div class="drawer-empty">{sign in to see your real history}</div>';
-    memEl.innerHTML = '<div class="drawer-empty">{sign in to see what Octopus remembers}</div>';
-    return;
-  }
-  try{
-    const res = await fetch(FN_BASE + '/runs?email=' + encodeURIComponent(currentUser));
-    const body = await res.json();
-    const runs = body.runs || [];
-    renderContinuity(runs);
-    renderMemory(runs.filter(function(r){ return r.memory_approved; }));
-  }catch(e){
-    listEl.innerHTML = '<div class="drawer-empty">{could not reach the backend}</div>';
+function addContinuityEntry(status){
+  continuityLog.unshift({
+    goal: session.intention,
+    domain: session.domain,
+    status: status,
+    time: new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),
+  });
+  renderContinuity();
+  if(session.intentionRowId && supa){
+    supa.from('intentions').update({ status: status, updated_at: new Date().toISOString() }).eq('id', session.intentionRowId).then(function(){}, function(){});
   }
 }
-function renderContinuity(runs){
-  const el = document.getElementById('continuityList');
-  if(!runs.length){ el.innerHTML = '<div class="drawer-empty">{no intentions run yet}</div>'; return; }
-  const chain = ['Goal','Understanding','Decision','Action','Outcome','Learning'];
-  el.innerHTML = runs.map(function(r){
-    const when = new Date(r.created_at).toLocaleString([], {month:'short', day:'numeric', hour:'2-digit', minute:'2-digit'});
+function renderContinuity(){
+  const body = document.getElementById('drawerBody');
+  if(!continuityLog.length){ body.innerHTML = '<div class="drawer-empty">{no intentions run yet this session}</div>'; return; }
+  body.innerHTML = continuityLog.map(function(entry){
+    const chain = ['Goal','Project','Decision','Action','Outcome','Learning'];
     return '<div class="timeline-entry">' +
-      '<div class="te-goal">"'+escapeHtml(r.intention)+'"</div>' +
+      '<div class="te-goal">"'+escapeHtml(entry.goal)+'"</div>' +
       '<div class="timeline-chain">'+chain.map(function(c){return '<span>'+c+'</span>';}).join('')+'</div>' +
-      '<div class="te-meta"><span class="run-status-pill">'+escapeHtml(r.approval_status)+'</span> &nbsp;'+escapeHtml(r.risk_tier||'')+' risk · '+when+'</div>' +
+      '<div class="te-meta">'+escapeHtml(entry.status)+' · '+entry.time+'</div>' +
     '</div>';
   }).join('');
 }
-function renderMemory(runs){
+document.getElementById('continuityTab').addEventListener('click', function(){ document.getElementById('drawer').classList.add('open'); });
+document.getElementById('drawerClose').addEventListener('click', function(){ document.getElementById('drawer').classList.remove('open'); });
+
+document.getElementById('memoryBtn').addEventListener('click', function(){ document.getElementById('memoryModal').classList.add('open'); });
+document.getElementById('closeMemoryBtn').addEventListener('click', function(){ document.getElementById('memoryModal').classList.remove('open'); });
+document.getElementById('memoryModal').addEventListener('click', function(e){ if(e.target.id==='memoryModal') e.currentTarget.classList.remove('open'); });
+document.getElementById('memoryEnabledToggle').addEventListener('change', function(e){ memoryEnabled = e.target.checked; });
+
+document.getElementById('trustBtn').addEventListener('click', function(){ document.getElementById('trustModal').classList.add('open'); });
+document.getElementById('teamBtn').addEventListener('click', function(){ document.getElementById('teamModal').classList.add('open'); loadTeamData(); });
+document.getElementById('closeTeamBtn').addEventListener('click', function(){ document.getElementById('teamModal').classList.remove('open'); });
+document.getElementById('teamModal').addEventListener('click', function(e){ if(e.target.id==='teamModal') e.currentTarget.classList.remove('open'); });
+document.getElementById('createTeamBtn').addEventListener('click', async function(){
+  const name = document.getElementById('newTeamName').value.trim();
+  if(!name || !supa || !currentUser) return;
+  try{
+    const { data: team, error } = await supa.from('teams').insert({ name: name, owner_id: currentUser.id }).select('id').single();
+    if(error) throw error;
+    await supa.from('team_members').insert({ team_id: team.id, user_id: currentUser.id, email: currentUser.email, role: 'owner' });
+    await loadTeamData();
+  } catch(err){ alert('Could not create team: ' + (err && err.message ? err.message : 'unknown error')); }
+});
+document.getElementById('inviteMemberBtn').addEventListener('click', async function(){
+  const email = document.getElementById('inviteEmail').value.trim();
+  const role = document.getElementById('inviteRole').value;
+  if(!email || !myTeam) return;
+  try{
+    const { error } = await supa.from('team_members').insert({ team_id: myTeam.id, email: email, role: role });
+    if(error) throw error;
+    document.getElementById('inviteEmail').value = '';
+    await loadTeamData();
+  } catch(err){ alert('Could not invite: ' + (err && err.message ? err.message : 'unknown error')); }
+});
+document.getElementById('runAsTeamToggle').addEventListener('change', function(e){
+  activeTeamId = (e.target.checked && myTeam) ? myTeam.id : null;
+});
+document.getElementById('languageSelect').value = selectedLanguage;
+document.getElementById('languageSelect').addEventListener('change', async function(e){
+  selectedLanguage = e.target.value;
+  try { window.localStorage.setItem('hos_language', selectedLanguage); } catch (err) {}
+  await regenerateCurrentStageLanguage();
+});
+
+// Changing language mid flow re-runs the live call for whatever is on
+// screen right now, so it does not take a fresh intention to see it work.
+// Past Approval (stage 5), the recommendation is locked deliberately: this
+// app's whole point is that nothing you are about to approve changes
+// silently once you are looking at it, so language changes apply from your
+// next intention onward instead of rewriting what is already on screen.
+async function regenerateCurrentStageLanguage(){
+  const sel = document.getElementById('languageSelect');
+  if(!session.intention || currentStage < 1 || currentStage > 4){
+    if(session.intention && currentStage >= 5){
+      sel.title = 'This step is locked in its original language to protect what you are approving. Your next intention will use the new language.';
+      sel.style.outline = '2px solid var(--risk)';
+      setTimeout(function(){ sel.style.outline = ''; }, 1800);
+    }
+    return;
+  }
+  sel.disabled = true;
+  try{
+    if(currentStage === 1){
+      await runUnderstanding();
+    } else {
+      await runOrchestration();
+      if(currentStage === 3) renderRecommendation();
+      if(currentStage === 4) renderConsequence();
+    }
+  } finally {
+    sel.disabled = false;
+  }
+}
+document.getElementById('signOutBtn').addEventListener('click', async function () {
+  if (supa) { await supa.auth.signOut(); }
+  window.location.reload();
+});
+document.getElementById('closeTrustBtn').addEventListener('click', function(){ document.getElementById('trustModal').classList.remove('open'); });
+document.getElementById('trustModal').addEventListener('click', function(e){ if(e.target.id==='trustModal') e.currentTarget.classList.remove('open'); });
+document.getElementById('clearLedgerBtn').addEventListener('click', async function(){
+  permissionLedger = [];
+  renderTrustLedger();
+  document.getElementById('tkVerifyResult').textContent = '';
+  if(storageAvailable && supa && currentUser){
+    try{ await supa.from('permission_ledger').delete().eq('user_id', currentUser.id); }
+    catch(err){ console.error('ledger clear failed', err); }
+  }
+});
+
+async function sha256Hex(str){
+  const enc = new TextEncoder().encode(str);
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(function(b){ return b.toString(16).padStart(2,'0'); }).join('');
+}
+
+document.getElementById('verifyLedgerBtn').addEventListener('click', async function(){
+  const out = document.getElementById('tkVerifyResult');
+  if(!supa || !currentUser){ out.textContent = 'Sign in to verify your ledger.'; return; }
+  out.textContent = 'Recomputing every hash from scratch…';
+  try{
+    const { data, error } = await supa.from('permission_ledger').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: true });
+    if(error) throw error;
+    if(!data.length){ out.textContent = 'Nothing to verify yet.'; return; }
+    let prevHash = 'genesis';
+    for(const row of data){
+      const payload = JSON.stringify({ user_id: row.user_id, intention_id: row.intention_id, action: row.action, stage: row.stage, permission: row.permission, created_at: row.created_at, prev_hash: row.prev_hash });
+      const computed = await sha256Hex(payload);
+      if(row.prev_hash !== prevHash){ out.innerHTML = '<span style="color:var(--risk);">Chain broken before the entry at '+new Date(row.created_at).toLocaleString()+'. This record does not match what should have come before it.</span>'; return; }
+      if(computed !== row.hash){ out.innerHTML = '<span style="color:var(--risk);">Entry at '+new Date(row.created_at).toLocaleString()+' does not match its stored hash. It was changed after being written.</span>'; return; }
+      prevHash = row.hash;
+    }
+    out.innerHTML = '<span style="color:var(--signal);">Verified: all '+data.length+' entries form an unbroken chain, nothing has been altered.</span>';
+  } catch(err){ out.textContent = 'Could not verify: ' + (err && err.message ? err.message : 'unknown error'); }
+});
+
+async function fetchFullLedger(){
+  const { data, error } = await supa.from('permission_ledger').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: true });
+  if(error) throw error;
+  return data || [];
+}
+
+document.getElementById('exportCsvBtn').addEventListener('click', async function(){
+  if(!supa || !currentUser) return;
+  try{
+    const rows = await fetchFullLedger();
+    const header = ['time','stage','action','permission','intention_id','hash','prev_hash'];
+    const csvLines = [header.join(',')];
+    rows.forEach(function(r){
+      const line = [r.created_at, r.stage, r.action, r.permission, r.intention_id||'', r.hash||'', r.prev_hash||'']
+        .map(function(v){ return '"' + String(v).replace(/"/g,'""') + '"'; }).join(',');
+      csvLines.push(line);
+    });
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'hybrid-octopus-permission-ledger.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(url);
+  } catch(err){ alert('Export failed: ' + (err && err.message ? err.message : 'unknown error')); }
+});
+
+document.getElementById('exportPdfBtn').addEventListener('click', async function(){
+  if(!supa || !currentUser) return;
+  try{
+    const rows = await fetchFullLedger();
+    let prevHash = 'genesis', broken = null;
+    for(const row of rows){
+      const payload = JSON.stringify({ user_id: row.user_id, intention_id: row.intention_id, action: row.action, stage: row.stage, permission: row.permission, created_at: row.created_at, prev_hash: row.prev_hash });
+      const computed = await sha256Hex(payload);
+      if(row.prev_hash !== prevHash || computed !== row.hash){ broken = row.created_at; break; }
+      prevHash = row.hash;
+    }
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF();
+    doc.setFontSize(14); doc.text('Hybrid Octopus OS, Permission Audit Report', 14, 18);
+    doc.setFontSize(9);
+    doc.text('Account: ' + (currentUser.email||''), 14, 26);
+    doc.text('Generated: ' + new Date().toLocaleString(), 14, 31);
+    doc.text('Entries: ' + rows.length, 14, 36);
+    doc.text('Integrity: ' + (broken ? ('BROKEN at ' + new Date(broken).toLocaleString()) : 'Verified, unbroken chain'), 14, 41);
+    let y = 50;
+    doc.setFontSize(8);
+    rows.forEach(function(r, i){
+      if(y > 280){ doc.addPage(); y = 20; }
+      const line = (i+1) + '. ' + new Date(r.created_at).toLocaleString() + ' | ' + r.stage + ' | ' + r.action + ' | ' + (r.permission||'').slice(0,70) + ' | #' + (r.hash||'').slice(0,10);
+      doc.text(line, 14, y);
+      y += 6;
+    });
+    doc.save('hybrid-octopus-audit-report.pdf');
+  } catch(err){ alert('Export failed: ' + (err && err.message ? err.message : 'unknown error')); }
+});
+
+function renderMemoryList(){
   const el = document.getElementById('memoryList');
-  if(!runs.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:20px;">{nothing remembered yet, approve a learning to see it here}</div>'; return; }
-  el.innerHTML = runs.map(function(r){
-    const proposal = (r.learning && r.learning.proposal) ? r.learning.proposal : '(no proposal text)';
-    return '<div class="mem-item"><div><div class="mi-text">'+escapeHtml(proposal)+'</div><div class="mi-why">From "'+escapeHtml(r.intention.slice(0,50))+'", '+new Date(r.created_at).toLocaleDateString()+'</div></div><div class="mi-actions"><button data-id="'+r.id+'" class="del-mem">Forget</button></div></div>';
+  if(!memoryItems.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:20px;">{nothing remembered yet, approve a learning to see it here}</div>'; return; }
+  el.innerHTML = memoryItems.map(function(m,i){
+    return '<div class="mem-item"><div><div class="mi-text">'+escapeHtml(m.text)+'</div><div class="mi-why">'+escapeHtml(m.why)+'</div></div><div class="mi-actions"><button data-i="'+i+'" class="del-mem">Forget</button></div></div>';
   }).join('');
   el.querySelectorAll('.del-mem').forEach(function(b){
     b.addEventListener('click', async function(){
-      try{
-        const headers = Object.assign({ 'Content-Type': 'application/json' }, await authHeader());
-        await fetch(FN_BASE + '/forget-memory', { method:'POST', headers, body: JSON.stringify({ runId: Number(b.dataset.id), approved: false }) });
-      }catch(e){}
-      loadContinuityAndMemory();
+      const removed = memoryItems.splice(Number(b.dataset.i),1)[0];
+      renderMemoryList();
+      if(removed && removed.id && storageAvailable && supa){
+        try{ await supa.from('memory_items').delete().eq('id', removed.id); }
+        catch(err){ console.error('memory delete failed', err); }
+      }
+      if(removed) tkLogPermission('revoked', 'forgot a previously remembered pattern: ' + removed.text);
     });
   });
 }
 
-document.getElementById('continuityTab').addEventListener('click', function(){ document.getElementById('drawer').classList.add('open'); loadContinuityAndMemory(); });
-document.getElementById('drawerClose').addEventListener('click', function(){ document.getElementById('drawer').classList.remove('open'); });
-document.getElementById('memoryBtn').addEventListener('click', function(){ document.getElementById('memoryModal').classList.add('open'); loadContinuityAndMemory(); });
-document.getElementById('closeMemoryBtn').addEventListener('click', function(){ document.getElementById('memoryModal').classList.remove('open'); });
-document.getElementById('memoryModal').addEventListener('click', function(e){ if(e.target.id==='memoryModal') e.currentTarget.classList.remove('open'); });
-
-// ================= AUDIT TRAIL VERIFICATION (real, checkable) =================
-document.getElementById('verifyAuditBtn').addEventListener('click', async function(){
-  const btn = document.getElementById('verifyAuditBtn');
-  const resultEl = document.getElementById('verifyResult');
-  btn.disabled = true; btn.textContent = 'Verifying…';
-  try{
-    const res = await fetch(FN_BASE + '/verify-audit');
-    const body = await res.json();
-    resultEl.classList.add('open');
-    if(body.valid){
-      resultEl.className = 'verify-result open pass';
-      resultEl.textContent = 'Chain intact. ' + body.checked_count + ' audit entries verified, every hash matches its recomputation, no gaps.';
-    } else {
-      resultEl.className = 'verify-result open fail';
-      resultEl.textContent = 'Chain broken at entry #' + body.broken_at_id + '. This means a record was altered or removed after the fact.';
-    }
-  }catch(e){
-    resultEl.classList.add('open');
-    resultEl.className = 'verify-result open fail';
-    resultEl.textContent = 'Could not reach the backend to verify.';
-  }
-  btn.disabled = false; btn.textContent = 'Verify audit trail integrity';
-});
-
-// ================= RETURN FROM DIDIT VERIFICATION =================
-// Didit redirects the browser back here after the person finishes (or
-// abandons) the hosted verification flow. The actual proof of approval
-// comes from didit-status, which checks our own database first, and
-// falls back to asking Didit directly if the webhook hasn't landed yet,
-// never from anything in the URL itself.
-(async function handleDiditReturn(){
-  const params = new URLSearchParams(window.location.search);
-  if(!params.get('diditVerify')) return;
-  history.replaceState({}, '', window.location.origin + window.location.pathname);
-
-  let pending = null;
-  try{ pending = JSON.parse(localStorage.getItem(PENDING_KEY) || 'null'); }catch(e){}
-  if(!pending || !pending.sessionId){
-    identityStatus.textContent = 'Returned from verification, but no pending session was found here. Please try again.';
-    return;
-  }
-
-  identityStatus.textContent = 'Confirming your verification…';
-  const maxAttempts = 6;
-  for(let i=0;i<maxAttempts;i++){
-    try{
-      const res = await fetch(FN_BASE + '/didit-status?sessionId=' + encodeURIComponent(pending.sessionId));
-      const body = await res.json();
-      if(body.verified && body.email){
-        try{ localStorage.removeItem(PENDING_KEY); }catch(e){}
-        signIn(body.email);
-        return;
-      }
-    }catch(e){ /* keep retrying below */ }
-    await sleep(1500);
-  }
-  identityStatus.textContent = "Verification hasn't come back confirmed yet. If you completed it, wait a moment and refresh, otherwise try entering your email again.";
-})();
-
 renderStageRail();
-loadContinuityAndMemory();
+initAuth();
 </script>
 </body>
 </html>
