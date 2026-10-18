@@ -1,5 +1,5 @@
 -- Hybrid Octopus OS: production hardening migration.
--- Built by Anurag Yadav (Founder) and Dolapo Oyatomi (Partner).
+-- Founder - Anurag Yadav. Partner and Builder - Dolapo Oyatomi.
 --
 -- Run ONCE in the Supabase SQL editor, AFTER schema.sql, rate_limit.sql,
 -- ledger_hash.sql and team_mode.sql. It is safe to run again: every

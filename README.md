@@ -2,7 +2,8 @@
 
 A human gated AI planning agent. It takes an intention, reasons through it in stages, and **never performs a real world action without an approval you recorded**. Every approval, denial and revocation is written to a tamper evident ledger.
 
-Built by **Anurag Yadav (Founder)** and **Dolapo Oyatomi (Partner)**.
+**Founder - Anurag Yadav**  
+**Partner and Builder - Dolapo Oyatomi**
 
 Live: https://therealhybridoctopusos.netlify.app/
 

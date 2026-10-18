@@ -1,6 +1,6 @@
 # Hybrid Octopus OS: security and production readiness audit
 
-Built by Anurag Yadav (Founder) and Dolapo Oyatomi (Partner). Audit date: 17 October 2026.
+Founder - Anurag Yadav. Partner and Builder - Dolapo Oyatomi. Audit date: 17 October 2026.
 Scope: everything written in this release (frontend, the nine functions listed in README, SQL). **Not in scope: the functions Anurag added earlier (`approve`, `audit`, `decide`, `didit-*`, `forget-memory`, `_lib`). They could not be read during this audit. See "Needs a person" below.**
 
 ## Found and fixed

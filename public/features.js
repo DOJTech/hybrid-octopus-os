@@ -2,7 +2,7 @@
 // Hybrid Octopus OS v3 features: live integrity badge, Command Center,
 // Case files, command palette, voice input, idle sign-out, offline banner,
 // sign out of all devices, modal focus handling, installable app.
-// Built by Anurag Yadav (Founder) and Dolapo Oyatomi (Partner).
+// Founder - Anurag Yadav. Partner and Builder - Dolapo Oyatomi.
 //
 // Loaded after app.js and shares its globals (supa, currentUser, callFn,
 // escapeHtml, fetchFullLedger, sha256Hex, ensureJsPdfLoaded, pdfSafe, csvCell).

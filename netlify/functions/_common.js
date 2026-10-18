@@ -1,6 +1,6 @@
 'use strict';
 // Shared helpers for every Hybrid Octopus OS function.
-// Built by Anurag Yadav (Founder) and Dolapo Oyatomi (Partner).
+// Founder - Anurag Yadav. Partner and Builder - Dolapo Oyatomi.
 //
 // Design rules applied everywhere in this folder:
 //  1. Every request is authenticated before anything else happens.
