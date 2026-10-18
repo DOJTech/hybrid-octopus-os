@@ -2,8 +2,15 @@
   "name": "hybrid-octopus-os",
   "version": "0.1.0",
   "private": true,
-  "description": "Hybrid Octopus OS — live-reasoning prototype with real auth, database, and permission ledger.",
+  "description": "Hybrid Octopus OS \u2014 live-reasoning prototype with real auth, database, and permission ledger.",
   "dependencies": {
     "@supabase/supabase-js": "^2.45.4"
+  },
+  "scripts": {
+    "test": "node --test tests/backend.test.js",
+    "test:sql": "node tests/sql.test.mjs"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17"
   }
 }

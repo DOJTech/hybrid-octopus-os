@@ -1,183 +1,76 @@
-# Hybrid Octopus OS — real backend, real database, real auth
+# Hybrid Octopus OS
 
-This is a genuine full-stack version of the prototype: every stage
-(Understanding, Recommendation, Consequence, Execution planning, Outcome,
-Learning) calls a live reasoning API (Groq, running the open-weight
-gpt-oss-120b model) through your own serverless
-functions — nothing is templated or hardcoded per-domain anymore. Auth,
-the permission ledger, and stored memories are backed by a real Postgres
-database with row-level security, so two different users signed in on two
-different devices genuinely cannot see each other's data.
+A human gated AI planning agent. It takes an intention, reasons through it in stages, and **never performs a real world action without an approval you recorded**. Every approval, denial and revocation is written to a tamper evident ledger.
 
-## What this is NOT
+Built by **Anurag Yadav (Founder)** and **Dolapo Oyatomi (Partner)**.
 
-Being honest about scope, because a prototype pitched as more than it is
-will fail the first serious test:
+Live: https://therealhybridoctopusos.netlify.app/
 
-- **It does not perform real external actions.** The Execution stage
-  generates a real, live, specific plan of steps for your intention — but
-  clicking through those steps in the UI does not send an email, move
-  money, or call a bank's API. Wiring a specific step to a real external
-  system (e.g. actually sending an email via an email API) is further
-  integration work, scoped per-step.
-- **It has no tamper-proof audit trail.** The permission ledger is a real,
-  persisted, per-user Postgres table — but it isn't cryptographically
-  chained or hash-verified. Someone with direct database access could
-  edit it. Real audit-grade proof for a bank would need that hardening.
-- **It costs real money to run.** Every stage transition makes a live call
-  to the Groq API using your own API key. This is no longer free —
-  budget accordingly, and consider rate-limiting per user before opening
-  this to the public.
+## What it does today (honest list)
 
-## Stack
+| Stage | Reality |
+|---|---|
+| Understanding, Recommendation, Consequence, Action plan, Outcome, Learning | Live calls to an open weight model (`openai/gpt-oss-120b` on Groq). Answers are generated fresh, shaped by lessons you approved earlier. |
+| Approval | Recorded server side in a hash chained ledger. High risk actions need an extra confirmation. |
+| Real world action | **Sending one email** (via Resend). Guarded on the server: needs a recorded approval for that exact intention, used once, valid 30 minutes, 5 emails per day, footer names the sender. |
+| Everything else in the Action stage | A guided walkthrough of the plan. It touches no outside system, and the outcome stage is told so. |
+| Memory | Only lessons you explicitly approve. Forget any at any time. |
+| Team mode | Owner invites by email, approvers can approve team intentions. Database rules tested in an automated suite, not yet exercised by real multi account traffic. |
+| Languages | English, French, Spanish, Portuguese, Hindi. |
+| Your data | "My data" button: download everything, delete the account and all data, or sign out of all devices. |
+| Command Center | Live numbers from your own records: approvals, rejections, risk mix, 14 day activity, AI calls left today, emails sent, ledger health. |
+| Always on integrity badge | Top bar re-checks your whole ledger chain in the browser after every change and turns red if any entry was altered. |
+| Case files | Every past intention with its full record. Replay the reasoning and approvals, export as JSON or PDF. |
+| Command palette | Ctrl+K (Cmd+K on Mac): jump anywhere, switch language, export, verify, sign out. |
+| Voice input | "Speak" button where the browser supports it. The browser sends the audio to its own speech service. |
+| Safety nets | Auto sign out after 30 idle minutes (with a warning), offline banner, focus kept inside pop ups, installable as an app on phone or desktop. |
 
-- **Frontend:** static HTML/JS (`public/index.html`) — no build step.
-- **Backend:** Netlify Functions (`netlify/functions/*.js`), one per stage.
-- **Database + Auth:** Supabase (free tier is enough to start) — Postgres
-  with Row Level Security, and built-in email magic-link auth.
-- **Reasoning:** Groq API (gpt-oss-120b), called server-side only (your
-  key never reaches the browser).
+What it does **not** do: stream tokens as they are generated, act on any system other than email, or make the ledger immune to the site operator (see AUDIT_REPORT.md).
 
-## Setup (about 15–20 minutes)
+## Architecture
 
-1. **Create a Supabase project** at supabase.com (free tier).
-   - In the SQL Editor, paste and run everything in `supabase/schema.sql`.
-   - In Project Settings → API, copy your **Project URL** and **anon public
-     key**.
-   - In Authentication → Providers, email auth is on by default — magic
-     links will work out of the box. For production, customize the email
-     template and add your real domain under Authentication → URL
-     Configuration.
+```
+Browser (public/)  ->  Netlify Functions (netlify/functions/)  ->  Supabase (Postgres + Auth, RLS)
+ static, no inline JS      verify sign in on every call             rate limit, ledger, email gate
+ self hosted libs/fonts    Groq (model), Resend (email)
+```
 
-2. **Get a Groq API key** at console.groq.com (free to start).
+Security model in one paragraph: the browser holds only the public anon key. Every table has row level security. Anything that must be trusted (ledger writes, the rate limit, the email gate, account deletion) happens in a function with the service role key, which never reaches the browser. A strict Content Security Policy allows scripts only from this site.
 
-3. **Edit `public/index.html`** — near the top of the `<script>` block,
-   replace:
-   ```js
-   const SUPABASE_URL = 'https://YOUR-PROJECT.supabase.co';
-   const SUPABASE_ANON_KEY = 'YOUR-ANON-KEY';
-   ```
-   with your real values from step 1. (The anon key is safe to expose in
-   the browser — Row Level Security is what actually protects the data.)
+## Files
 
-4. **Deploy to Netlify:**
-   - Push this folder to a GitHub repo, or run `npx netlify deploy` from
-     inside it.
-   - In Netlify's site settings → Environment variables, add:
-     - `SUPABASE_URL` — same project URL as above
-     - `SUPABASE_SERVICE_ROLE_KEY` — from Supabase Project Settings → API
-       (the **service role** key, not the anon key — this one is secret,
-       never put it in `index.html` or any frontend code)
-     - `GROQ_API_KEY` — your key from step 2
-   - Deploy. Netlify auto-detects `netlify.toml` and builds the functions.
+- `public/` site: `index.html`, `app.js`, `bg.js` (animated background), `app.css`, `vendor/` (supabase-js, jsPDF), `fonts/`, `privacy.html`, `terms.html`
+- `netlify/functions/`
+  - `_common.js` auth, rate limit, model call with timeout and retry, validation, prompt fencing, safe errors
+  - `_ledger.js` hash chain core and ownership checks
+  - `understand`, `recommend`, `consequence`, `execute`, `outcome`, `learn` the six reasoning stages
+  - `ledger` permission ledger writes
+  - `send-email` the approval gated real action
+  - `account` data export and account deletion
+  - `health` uptime probe (`/health`, `/health?deep=1`)
+- `supabase/` SQL, run in this order: `schema.sql`, `rate_limit.sql`, `ledger_hash.sql`, `team_mode.sql`, **`hardening.sql`** (safe to re-run)
+- `tests/` backend suite (`npm install && npm test`) and database policy suite (`npm run test:sql`)
+- `public/features.js` Command Center, case files, palette, voice, idle sign out; `public/sw.js` and `manifest.webmanifest` make it installable
+- `AUDIT_REPORT.md` what was found, fixed, and what still needs people
 
-5. **Test it for real:** open the deployed URL, sign in with a real email,
-   run an intention through all 8 stages, then reload the page — the
-   permission ledger and remembered learnings should still be there,
-   because they're in Postgres, not browser storage.
+## Environment variables (Netlify)
 
-## Before opening this to real testers
+| Name | Needed for |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | all functions (server only, never in the browser) |
+| `GROQ_API_KEY` | the six reasoning stages |
+| `RESEND_API_KEY` | sending email |
+| `RESEND_FROM` (optional) | sender, e.g. `Hybrid Octopus OS <hello@yourdomain.com>` once the domain is verified |
 
-Three things were added to make this safe and honest to hand to strangers:
+Resend note: until you verify a sending domain, Resend only delivers to the email of the Resend account owner.
 
-1. **Daily rate limit.** Every function now caps each user at 40 reasoning
-   calls/day (`DAILY_LIMIT` in `_common.js`) so a bored tester can't run up
-   your API bill. Run `supabase/rate_limit.sql` once in the Supabase SQL
-   editor, it adds the `api_usage` table this depends on.
-2. **Feedback link.** A "Send feedback" mailto link now appears on the
-   sign-in screen and in the persistent status bar. **Replace
-   `YOUR-EMAIL@EXAMPLE.com` in `public/index.html`** (search for it, two
-   occurrences) with the real address you want feedback sent to, or swap
-   it for a Google Form link instead.
-3. **Privacy line.** A one-line note now sits under the sign-in form:
-   "Your data is private to your account, stored securely, and never
-   sold." Keep this true, don't add analytics or third-party trackers
-   without updating it.
+## Deploy
 
-## Four real feature additions
+1. Supabase, SQL editor: run `supabase/hardening.sql`.
+2. Upload the CONTENTS of this folder to the GitHub repo (main). Netlify deploys automatically.
+3. Open `/health?deep=1` on the site: expect `{"ok":true,"database":true}`.
+4. Sign in, run an intention end to end, open "My data" and "Permission ledger → Verify integrity".
 
-1. **Memory that actually shapes decisions.** `recommend.js` now pulls a
-   user's last 6 `memory_items` and includes them in the prompt, and the
-   model reports back which lesson, if any, it genuinely applied. This
-   shows up in the UI under the recommendation's alternatives as "Informed
-   by something learned from you before." This was the single item flagged
-   as the next real capability jump; it is no longer just stored and
-   displayed, it is used.
-2. **Tamper evident, hash chained permission ledger.** A new function,
-   `ledger.js`, is now the only thing that writes to `permission_ledger`.
-   Each entry's hash is sha256 of this row plus the previous row's hash,
-   computed server side. Run `supabase/ledger_hash.sql` once, it adds the
-   `hash`/`prev_hash` columns and removes the old policy that let the
-   browser insert rows directly, since a client writable row is not
-   actually tamper evident. A "Verify integrity" button in the Trust
-   Kernel modal recomputes every hash client side and reports the first
-   broken link, if any, so this is checkable, not just claimed.
-3. **Visibly live reasoning.** True token by token streaming from Groq
-   would need Netlify's streaming function runtime, which is a different,
-   riskier setup this project has not been tested against, so it was left
-   out rather than shipped untested. Instead, the Orchestration screen now
-   shows real status phases tied to the actual pending request, and the
-   returned recommendation headline types itself out rather than appearing
-   instantly. If real token streaming is wanted, properly built and
-   tested, that is a good next request.
-4. **Risk based approval gating.** `consequence.js` now also returns a
-   `riskLevel` (low, medium, high) and flags `requiresExtraConfirm` for
-   high risk actions, meaning genuinely hard to reverse, involving money,
-   outbound communication, or someone else's data. When flagged, the
-   Approval screen shows an extra checkbox that must be ticked before the
-   Approve button is even clickable, both in the UI and as a second
-   programmatic guard.
+## Feedback and security reports
 
-Run both new SQL files once, in any order, alongside the ones from before:
-`supabase/rate_limit.sql` and `supabase/ledger_hash.sql`.
-
-## Extending it
-
-- To make a step of Execution actually perform an action, add the
-  integration call inside `netlify/functions/execute.js` (or a new
-  function it triggers), and have the frontend await that result per step
-  instead of just animating a delay.
-
-## The next four features
-
-These are substantial, so here is what each actually does and what it does not:
-
-1. **Real external action: sending an actual email.** When `understand.js`
-   classifies an intention as genuinely being about sending an email, the
-   Execution screen shows a real panel (recipient, subject, body) and a
-   "Send real email" button, wired to the new `send-email.js` function,
-   which calls Resend. Set `RESEND_API_KEY` in Netlify. Honest limit: on
-   Resend's free tier without a verified sending domain, you can only send
-   to your own account's email, not to arbitrary recipients, until you
-   verify a domain at resend.com/domains. Everything else (other kinds of
-   intentions) still gets the simulated step walkthrough as before, since
-   only email is wired to a real integration so far.
-2. **Multi-language reasoning.** A language selector (top right of the
-   nav) now passes your chosen language into every reasoning call, so the
-   understanding, recommendation, consequence, execution plan, outcome,
-   and learning all come back written in that language. Scope note: this
-   changes what the AI writes, not the app's own interface labels (buttons,
-   headings) — those are still English. Full interface translation is a
-   separate, much larger job if you want it next.
-3. **Compliance audit export.** The Trust Kernel modal now has "Export
-   CSV" and "Export PDF report" buttons. The PDF includes the integrity
-   verification result at the top (genuinely recomputed, not just
-   asserted) and every ledger entry below it, suitable for handing to
-   someone doing a real compliance review.
-4. **Team mode.** Run `supabase/team_mode.sql` once. A user can create a
-   team from the new "Team" button, invite teammates by email as
-   "approver" or "member," and check "run my next intention as this team"
-   before starting one. An approver on that team can then see and approve
-   that intention too, not just its original creator, enforced both by new
-   Postgres row level security policies and a second check inside
-   `ledger.js` itself. **Flagging this honestly:** this is new, real,
-   multi account authorization logic that has not been exercised against
-   real concurrent multi account traffic. Before trusting it with other
-   people's real data, test it yourself with two separate real accounts
-   and confirm account B cannot see account A's personal, non team
-   intentions, and can only see and approve team scoped ones after being
-   invited.
-
-Run all four new SQL files once, in any order:
-`supabase/rate_limit.sql`, `supabase/ledger_hash.sql`,
-`supabase/team_mode.sql` (schema.sql should already be run from setup).
+hybridoctopusos@gmail.com

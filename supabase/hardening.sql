@@ -1,0 +1,170 @@
+-- Hybrid Octopus OS: production hardening migration.
+-- Built by Anurag Yadav (Founder) and Dolapo Oyatomi (Partner).
+--
+-- Run ONCE in the Supabase SQL editor, AFTER schema.sql, rate_limit.sql,
+-- ledger_hash.sql and team_mode.sql. It is safe to run again: every
+-- statement drops or checks before it creates.
+--
+-- What it fixes:
+--  1. Rate limit could be reset from the browser (api_usage had client write
+--     policies) and was not atomic. Now service role only, one atomic function.
+--  2. Real email sends had no server side proof of human approval. Adds the
+--     single use email_dispatches table that send-email.js enforces.
+--  3. team_members policies referenced themselves (recursion error) and any
+--     invitee could rewrite their own role. Rebuilt with helper functions and
+--     a safe claim function.
+--  4. A user could tag their intention with someone else's team_id and show
+--     it to that team. Writes now require real membership.
+--  5. The ledger chain could fork under concurrent writes. A unique index
+--     now makes the loser retry instead.
+--  6. Unbounded text columns. Adds length limits.
+
+-- ---------------------------------------------------------------- 1. rate limit
+drop policy if exists "own rows only - usage insert" on api_usage;
+drop policy if exists "own rows only - usage update" on api_usage;
+
+create or replace function public.hos_bump_usage(p_user uuid, p_day date, p_limit int)
+returns table(allowed boolean, used int)
+language plpgsql security definer set search_path = public as $$
+declare v int;
+begin
+  insert into public.api_usage (user_id, day, count) values (p_user, p_day, 1)
+  on conflict (user_id, day) do update set count = public.api_usage.count + 1
+    where public.api_usage.count < p_limit
+  returning public.api_usage.count into v;
+  if v is null then
+    select a.count into v from public.api_usage a where a.user_id = p_user and a.day = p_day;
+    return query select false, coalesce(v, 0);
+  else
+    return query select true, v;
+  end if;
+end $$;
+
+revoke all on function public.hos_bump_usage(uuid, date, int) from public, anon, authenticated;
+grant execute on function public.hos_bump_usage(uuid, date, int) to service_role;
+
+-- ---------------------------------------------------------------- 2. email gate
+create table if not exists public.email_dispatches (
+  id uuid primary key default gen_random_uuid(),
+  approval_id uuid not null unique,                 -- one approval, one send
+  user_id uuid not null references auth.users on delete cascade,
+  intention_id uuid references public.intentions(id) on delete set null,
+  recipient text not null,
+  subject text not null,
+  status text not null default 'pending' check (status in ('pending', 'sent')),
+  provider_id text,
+  created_at timestamptz not null default now()
+);
+create index if not exists email_dispatches_user_day on public.email_dispatches (user_id, created_at);
+alter table public.email_dispatches enable row level security;
+drop policy if exists "own dispatches select" on public.email_dispatches;
+create policy "own dispatches select" on public.email_dispatches for select using (auth.uid() = user_id);
+-- no insert/update/delete policy: only the server (service role) writes here.
+
+-- ---------------------------------------------------------------- 5. ledger chain
+revoke insert, update on public.permission_ledger from anon, authenticated;
+drop policy if exists "own rows only - ledger insert" on public.permission_ledger;
+do $$
+begin
+  create unique index if not exists permission_ledger_chain_uq on public.permission_ledger (user_id, prev_hash);
+exception when others then
+  raise notice 'Could not add unique chain index (existing forked rows?): %. The app still works; fix duplicates then re-run.', sqlerrm;
+end $$;
+
+-- ---------------------------------------------------------------- 3. teams
+create or replace function public.hos_is_team_member(t uuid)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.team_members where team_id = t and user_id = auth.uid())
+$$;
+create or replace function public.hos_is_team_owner(t uuid)
+returns boolean language sql security definer stable set search_path = public as $$
+  select exists (select 1 from public.teams where id = t and owner_id = auth.uid())
+$$;
+revoke all on function public.hos_is_team_member(uuid) from public, anon;
+revoke all on function public.hos_is_team_owner(uuid) from public, anon;
+grant execute on function public.hos_is_team_member(uuid) to authenticated, service_role;
+grant execute on function public.hos_is_team_owner(uuid) to authenticated, service_role;
+
+-- emails are compared case insensitively everywhere
+create or replace function public.hos_lower_email() returns trigger language plpgsql as $$
+begin new.email := lower(new.email); return new; end $$;
+drop trigger if exists hos_team_members_lower_email on public.team_members;
+create trigger hos_team_members_lower_email before insert or update of email on public.team_members
+  for each row execute function public.hos_lower_email();
+update public.team_members set email = lower(email) where email <> lower(email);
+
+drop policy if exists "see own or member teams" on public.teams;
+create policy "see own or member teams" on public.teams for select using (
+  owner_id = auth.uid() or public.hos_is_team_member(id)
+);
+
+drop policy if exists "see own membership or team roster" on public.team_members;
+drop policy if exists "owner invites members" on public.team_members;
+drop policy if exists "claim own invite or owner manages" on public.team_members;
+drop policy if exists "owner removes members" on public.team_members;
+drop policy if exists "owner manages members" on public.team_members;
+drop policy if exists "leave team or owner removes" on public.team_members;
+
+create policy "see own membership or team roster" on public.team_members for select using (
+  user_id = auth.uid()
+  or email = lower(auth.email())
+  or public.hos_is_team_member(team_id)
+  or public.hos_is_team_owner(team_id)
+);
+create policy "owner invites members" on public.team_members for insert with check (public.hos_is_team_owner(team_id));
+-- Only the team owner may change a membership row. Invitees can NOT edit their own row;
+-- they join through claim_team_invites() below, which can only set user_id.
+create policy "owner manages members" on public.team_members for update
+  using (public.hos_is_team_owner(team_id)) with check (public.hos_is_team_owner(team_id));
+create policy "leave team or owner removes" on public.team_members for delete using (
+  user_id = auth.uid() or public.hos_is_team_owner(team_id)
+);
+
+create or replace function public.claim_team_invites() returns int
+language plpgsql security definer set search_path = public as $$
+declare n int;
+begin
+  if auth.uid() is null or auth.email() is null then return 0; end if;
+  update public.team_members set user_id = auth.uid()
+    where user_id is null and email = lower(auth.email());
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.claim_team_invites() from public, anon;
+grant execute on function public.claim_team_invites() to authenticated;
+
+-- ---------------------------------------------------------------- 4. team tagging
+drop policy if exists "own rows only - intentions insert" on public.intentions;
+drop policy if exists "own rows only - intentions update" on public.intentions;
+create policy "own rows only - intentions insert" on public.intentions for insert
+  with check (auth.uid() = user_id and (team_id is null or public.hos_is_team_member(team_id)));
+create policy "own rows only - intentions update" on public.intentions for update
+  using (auth.uid() = user_id)
+  with check (auth.uid() = user_id and (team_id is null or public.hos_is_team_member(team_id)));
+
+drop policy if exists "team members view team intentions" on public.intentions;
+create policy "team members view team intentions" on public.intentions for select using (
+  team_id is not null and public.hos_is_team_member(team_id)
+);
+drop policy if exists "team members view team ledger" on public.permission_ledger;
+create policy "team members view team ledger" on public.permission_ledger for select using (
+  team_id is not null and public.hos_is_team_member(team_id)
+);
+
+-- ---------------------------------------------------------------- 6. size limits
+do $$
+begin
+  alter table public.intentions add constraint intentions_len check (char_length(intention) <= 1000) not valid;
+exception when duplicate_object then null; end $$;
+do $$
+begin
+  alter table public.memory_items add constraint memory_text_len check (char_length(text) <= 1000) not valid;
+exception when duplicate_object then null; end $$;
+do $$
+begin
+  alter table public.teams add constraint teams_name_len check (char_length(name) between 1 and 80) not valid;
+exception when duplicate_object then null; end $$;
+do $$
+begin
+  alter table public.permission_ledger add constraint ledger_text_len check (char_length(permission) <= 600 and char_length(stage) <= 80) not valid;
+exception when duplicate_object then null; end $$;

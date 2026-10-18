@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy | Hybrid Octopus OS</title>
+<link rel="stylesheet" href="app.css"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>body{overflow:auto;} .doc{max-width:720px;margin:0 auto;padding:48px 24px 80px;line-height:1.7;} .doc h1{font-size:2rem;margin-bottom:6px;} .doc h2{font-size:1.15rem;margin:32px 0 8px;color:var(--signal);} .doc p,.doc li{color:var(--ink-dim);font-size:0.95rem;} .doc a{color:var(--signal);} .note{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:20px 0;color:var(--ink-dim);font-size:0.88rem;}</style>
+</head><body><div class="doc">
+<p><a href="/">&larr; Back to Hybrid Octopus OS</a></p>
+<h1>Privacy</h1><p>Last updated: 17 October 2026</p>
+<div class="note">This is an early product. This page describes what the software actually does today, in plain language. It is a working draft and has not yet been reviewed by a lawyer; it will be before any paid or enterprise launch.</div>
+<h2>What we store</h2><ul>
+<li>Your sign in email address (handled by Supabase Auth).</li>
+<li>The intentions you type, the AI's analysis of them, your approvals and rejections, outcomes, and the lessons you approve for memory.</li>
+<li>A permission ledger: a tamper evident record of every grant, denial or revocation, each entry chained to the previous one by a cryptographic hash.</li>
+<li>If you use the email feature: the recipient, subject and delivery status of messages you chose to send.</li>
+<li>If you use team mode: team names and the email addresses and roles of members.</li>
+<li>A daily usage counter, used only to limit abuse.</li>
+</ul>
+<h2>Who processes it</h2><ul>
+<li><b>Supabase</b> stores the database and handles sign in.</li>
+<li><b>Groq</b> runs the AI model. The text of your intention and the stage results needed for the next stage are sent to it to generate answers. Do not enter passwords, card numbers or other secrets.</li>
+<li><b>Resend</b> delivers an email only when you approve and send one.</li>
+<li><b>Your browser's speech service</b>, only if you press Speak: the audio is sent to your browser vendor for transcription. We never receive the audio, only the text.</li>
+<li><b>Netlify</b> hosts the site and runs the server functions.</li>
+</ul>
+<h2>What we do not do</h2><ul>
+<li>We do not sell your data and we do not run advertising or third party analytics.</li>
+<li>Nothing is sent to anyone outside you without an approval you recorded.</li>
+</ul>
+<h2>Your controls</h2><ul>
+<li>Open <b>My data</b> in the top bar to download everything stored about you, or to permanently delete your account and all of it.</li>
+<li>Forget any remembered lesson at any time from the memory panel. Switch memory off per session.</li>
+<li>Export your permission ledger as CSV or PDF, and verify its integrity, from the Permission ledger panel.</li>
+</ul>
+<h2>Retention</h2><p>Data is kept until you delete it. Deleting your account removes your rows and your login. Backups held by our database provider may persist for a short period afterwards.</p>
+<h2>Security</h2><p>Every table is protected by row level security so that one account cannot read another's rows. Server functions verify your sign in on every request. To report a vulnerability, email <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a>.</p>
+<h2>Contact</h2><p>Privacy questions or requests: <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a>.</p><p style="margin-top:40px;font-size:0.8rem;color:var(--ink-faint);">Hybrid Octopus OS, built by Anurag Yadav (Founder) and Dolapo Oyatomi (Partner). Questions: <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a></p>
+</div></body></html>
