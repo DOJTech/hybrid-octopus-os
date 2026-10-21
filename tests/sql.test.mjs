@@ -9,7 +9,7 @@ function ok(name, cond){ if(cond){pass++;console.log('PASS',name);} else {fail++
 await db.exec(`
  create role anon nologin; create role authenticated nologin; create role service_role nologin bypassrls;
  create schema auth;
- create table auth.users(id uuid primary key, email text);
+ create table auth.users(id uuid primary key, email text, is_anonymous boolean not null default false, created_at timestamptz not null default now(), last_sign_in_at timestamptz);
  create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('hos.uid', true),'')::uuid $$;
  create function auth.email() returns text language sql stable as $$ select nullif(current_setting('hos.email', true),'') $$;
  grant usage on schema public, auth to anon, authenticated, service_role;
@@ -108,5 +108,34 @@ await as(A,'a@x.com', async()=>{
   ok('client cannot insert ledger rows', !(await tryq(`insert into permission_ledger(user_id,action,stage,permission) values('${A}','granted','Approval','x')`)).ok);
   ok('client can still read own ledger', (await tryq(`select * from permission_ledger`)).rows.length===1);
 });
+// --- anonymous workspaces: network cap and purge
+await db.exec('set role service_role;');
+const ipr=[]; for (let i=0;i<4;i++){ const q=await db.query(`select * from hos_bump_ip('hash1', current_date, 2)`); ipr.push(q.rows[0].allowed+':'+q.rows[0].used); }
+ok('network cap allows 2 then blocks', ipr.join()==='true:1,true:2,false:2,false:2');
+await db.exec('reset role;');
+await as(A,'a@x.com', async()=>{
+  ok('client cannot read ip_usage', (await tryq(`select * from ip_usage`)).rows.length===0);
+  ok('client cannot call hos_bump_ip', !(await tryq(`select * from hos_bump_ip('x', current_date, 5)`)).ok);
+  ok('client cannot call purge', !(await tryq(`select hos_purge_stale_anonymous(30)`)).ok);
+});
+const OLD='dddddddd-0000-0000-0000-000000000004', ACTIVE='eeeeeeee-0000-0000-0000-000000000005', NEWANON='ffffffff-0000-0000-0000-000000000006';
+await db.exec(`
+ insert into auth.users(id,email,is_anonymous,created_at) values
+  ('${OLD}',null,true,now()-interval '200 days'),
+  ('${ACTIVE}',null,true,now()-interval '200 days'),
+  ('${NEWANON}',null,true,now());
+ insert into intentions(user_id,intention) values ('${OLD}','old one');
+`);
+await db.exec(`update intentions set created_at = now()-interval '150 days' where user_id='${OLD}'`);
+await db.exec(`insert into intentions(user_id,intention) values ('${ACTIVE}','recent')`);
+await db.exec(`insert into memory_items(user_id,text) values ('${OLD}','m')`);
+await db.exec('set role service_role;');
+const purged = (await db.query(`select hos_purge_stale_anonymous(10) as n`)).rows[0].n;
+await db.exec('reset role;');
+const left = (await db.query(`select id from auth.users where is_anonymous`)).rows.map(r=>r.id);
+ok('purge removed exactly the one abandoned anonymous workspace', Number(purged)===1 && !left.includes(OLD));
+ok('purge kept active and brand new anonymous workspaces', left.includes(ACTIVE) && left.includes(NEWANON));
+ok('purge never touched real accounts', (await db.query(`select count(*)::int n from auth.users where not is_anonymous`)).rows[0].n===3);
+ok('purge removed the abandoned workspace rows', (await db.query(`select count(*)::int n from intentions where user_id='${OLD}'`)).rows[0].n===0);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

@@ -25,7 +25,7 @@ function authedHeaders() {
   };
 }
 
-async function callFn(name, payload) {
+async function callFn(name, payload, retried) {
   const ctrl = new AbortController();
   const timer = setTimeout(function(){ ctrl.abort(); }, 30000);
   let resp;
@@ -43,56 +43,122 @@ async function callFn(name, payload) {
   } finally { clearTimeout(timer); }
   const data = await resp.json().catch(function () { return {}; });
   if (!resp.ok) {
-    if (resp.status === 401) throw new Error('Your session expired. Please sign in again.');
+    if (resp.status === 401) {
+      if (!retried && supa) {
+        try {
+          var rr = await supa.auth.refreshSession();
+          if (rr && rr.data && rr.data.session) { currentSession = rr.data.session; currentUser = rr.data.session.user; return callFn(name, payload, true); }
+        } catch (e) {}
+      }
+      throw new Error('Your session ended. Please reload the page to continue.');
+    }
     throw new Error((data && data.message) || ('Something went wrong (' + resp.status + '). Please try again.'));
   }
   return data;
 }
 
+// No sign-in screen. Every visitor silently gets their own private workspace:
+// a Supabase anonymous session. It is still a real, separate identity, so the
+// database rules (each person sees only their own rows), the ledger, the rate
+// limits and the email approval gate all keep working exactly as before.
+// People can optionally attach an email later (My data) to secure the workspace.
+function hasVerifiedEmail() {
+  return !!(currentUser && currentUser.email && !currentUser.is_anonymous);
+}
+
+function notice(text) {
+  var el = document.getElementById('noticeBar');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'noticeBar'; el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:300;max-width:90vw;background:var(--panel,#0b1220);border:1px solid var(--line,#1f2a44);color:var(--ink,#e6edf7);padding:10px 16px;border-radius:10px;font-size:0.84rem;line-height:1.5;box-shadow:0 8px 30px rgba(0,0,0,.45);';
+    document.body.appendChild(el);
+  }
+  el.textContent = text; el.style.display = 'block';
+  clearTimeout(notice._t); notice._t = setTimeout(function () { el.style.display = 'none'; }, 9000);
+}
+
+function bootFail(text) {
+  document.getElementById('bootMsg').style.display = 'none';
+  document.getElementById('bootErrorText').textContent = text;
+  document.getElementById('bootError').style.display = 'block';
+  document.getElementById('bootGate').style.display = 'flex';
+}
+function bootOk() { document.getElementById('bootGate').style.display = 'none'; }
+
+function sessionErrorText(e) {
+  var m = String(e && e.message || e || '');
+  if (/anonymous/i.test(m) && /disabled|not enabled|not allowed/i.test(m)) {
+    console.error('Anonymous sign-ins are switched off in Supabase: Authentication, Sign In / Providers, Allow anonymous sign-ins.');
+    return 'This workspace is not fully switched on yet. Please try again shortly.';
+  }
+  if (/rate|too many|429/i.test(m)) return 'Too many new workspaces were started from your network just now. Wait a minute and try again.';
+  if (navigator.onLine === false || /fetch|network|failed to/i.test(m)) return 'Could not reach the service. Check your connection and try again.';
+  return 'We could not start your workspace. Please try again.';
+}
+
+var __hosLoadedFor = null;
+var __hosStarting = false;
+
+function applySession(s) {
+  currentSession = s;
+  currentUser = s ? s.user : null;
+  if (!currentUser) return;
+  bootOk();
+  if (__hosLoadedFor !== currentUser.id) { __hosLoadedFor = currentUser.id; loadUserData(); }
+}
+
+async function startSession() {
+  if (__hosStarting) return;
+  __hosStarting = true;
+  document.getElementById('bootError').style.display = 'none';
+  document.getElementById('bootMsg').style.display = 'block';
+  try {
+    var res = await supa.auth.getSession();
+    var s = res && res.data && res.data.session;
+    if (!s) {
+      var an = await supa.auth.signInAnonymously();
+      if (an.error) throw an.error;
+      s = an.data && an.data.session;
+    }
+    if (!s) throw new Error('no session');
+    applySession(s);
+  } catch (e) {
+    console.error('session start failed', e);
+    bootFail(sessionErrorText(e));
+  } finally { __hosStarting = false; }
+}
+
 function initAuth() {
   if (!window.supabase || SUPABASE_URL.indexOf('YOUR-PROJECT') !== -1) {
-    document.getElementById('authForm').style.display = 'none';
-    document.getElementById('authConfigWarning').style.display = 'block';
+    bootFail('The app could not load fully. Please refresh the page.');
     return;
   }
   supa = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-  supa.auth.onAuthStateChange(function (event, session) {
-    currentSession = session;
-    currentUser = session ? session.user : null;
-    if (currentUser) {
-      document.getElementById('authGate').style.display = 'none';
-      loadUserData();
-    } else {
-      document.getElementById('authGate').style.display = 'flex';
-    }
+  // A confirmation link that was used twice or has expired puts #error=... in the
+  // address bar. Tell the person in plain words, then clean the address.
+  (function linkNotice() {
+    var h = window.location.hash || '';
+    if (!/error_code=|error=/.test(h)) return;
+    var p = new URLSearchParams(h.replace(/^#/, ''));
+    var msg = p.get('error_code') === 'otp_expired'
+      ? 'That confirmation link has expired or was already used. Open My data and request a new one.'
+      : 'That link did not work. Open My data and request a new one.';
+    try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (e) {}
+    setTimeout(function () { notice(msg); }, 600);
+  })();
+
+  supa.auth.onAuthStateChange(function (event, s) {
+    // Never await other Supabase calls inside this callback (it can deadlock): defer.
+    setTimeout(function () {
+      if (s) { applySession(s); if (event === 'USER_UPDATED') refreshAccountBox(); }
+      else if (event === 'SIGNED_OUT') { currentSession = null; currentUser = null; __hosLoadedFor = null; startSession(); }
+    }, 0);
   });
 
-  supa.auth.getSession().then(function (res) {
-    const session = res && res.data && res.data.session;
-    if (session) {
-      currentSession = session;
-      currentUser = session.user;
-      document.getElementById('authGate').style.display = 'none';
-      loadUserData();
-    }
-  });
-
-  document.getElementById('authSendBtn').addEventListener('click', async function () {
-    const btn = document.getElementById('authSendBtn');
-    const email = document.getElementById('authEmail').value.trim();
-    const statusEl = document.getElementById('authStatus');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { statusEl.textContent = 'Enter a valid email address.'; return; }
-    btn.disabled = true;
-    statusEl.textContent = 'Sending…';
-    try {
-      const { error } = await supa.auth.signInWithOtp({ email: email, options: { emailRedirectTo: window.location.origin } });
-      statusEl.textContent = error ? ('Could not send the link: ' + error.message) : 'Check your email for a sign-in link.';
-    } catch (e) {
-      statusEl.textContent = 'Could not reach the sign-in service. Check your connection and try again.';
-    }
-    setTimeout(function () { btn.disabled = false; }, 30000); // avoids hammering the email limit
-  });
+  document.getElementById('bootRetryBtn').addEventListener('click', startSession);
+  startSession();
 }
 
 const STAGE_NAMES = ['Intention','Understanding','Orchestration','Recommendation','Consequence','Approval','Action','Outcome','Learning'];
@@ -182,6 +248,12 @@ async function loadTeamData(){
 function renderTeamModal(){
   const noTeam = document.getElementById('teamNoTeam');
   const hasTeam = document.getElementById('teamHasTeam');
+  const needEmail = document.getElementById('teamNeedEmail');
+  if(!hasVerifiedEmail() && !myTeam){
+    needEmail.style.display = 'block'; noTeam.style.display = 'none'; hasTeam.style.display = 'none';
+    return;
+  }
+  needEmail.style.display = 'none';
   if(!myTeam){
     noTeam.style.display = 'block';
     hasTeam.style.display = 'none';
@@ -629,8 +701,12 @@ document.getElementById('sendRealEmailBtn').addEventListener('click', async func
   const subject = document.getElementById('realEmailSubject').value.trim();
   const text = document.getElementById('realEmailBody').value.trim();
   if(!to || !subject || !text){ statusEl.textContent = 'Fill in recipient, subject, and body first.'; return; }
+  if(!hasVerifiedEmail()){
+    statusEl.textContent = 'Sending a real email needs a confirmed email on your workspace, so the recipient knows who it is from. Open "My data", add your email, confirm it, then try again.';
+    return;
+  }
   if(!session.approvalLedgerId || !session.intentionRowId){
-    statusEl.textContent = 'No recorded approval found for this action, so nothing can be sent. Go back and approve it again (and make sure you are signed in).';
+    statusEl.textContent = 'No recorded approval found for this action, so nothing can be sent. Go back and approve it again (and make sure the page has finished loading).';
     return;
   }
   const sendBtn = document.getElementById('sendRealEmailBtn');
@@ -786,7 +862,7 @@ document.getElementById('closeTeamBtn').addEventListener('click', function(){ do
 document.getElementById('teamModal').addEventListener('click', function(e){ if(e.target.id==='teamModal') e.currentTarget.classList.remove('open'); });
 document.getElementById('createTeamBtn').addEventListener('click', async function(){
   const name = document.getElementById('newTeamName').value.trim();
-  if(!name || !supa || !currentUser) return;
+  if(!name || !supa || !hasVerifiedEmail()) return;
   try{
     const { data: team, error } = await supa.from('teams').insert({ name: name, owner_id: currentUser.id }).select('id').single();
     if(error) throw error;
@@ -844,10 +920,6 @@ async function regenerateCurrentStageLanguage(){
     sel.disabled = false;
   }
 }
-document.getElementById('signOutBtn').addEventListener('click', async function () {
-  if (supa) { await supa.auth.signOut(); }
-  window.location.reload();
-});
 document.getElementById('closeTrustBtn').addEventListener('click', function(){ document.getElementById('trustModal').classList.remove('open'); });
 document.getElementById('trustModal').addEventListener('click', function(e){ if(e.target.id==='trustModal') e.currentTarget.classList.remove('open'); });
 document.getElementById('clearLedgerBtn').addEventListener('click', async function(){
@@ -881,7 +953,7 @@ async function sha256Hex(str){
 
 document.getElementById('verifyLedgerBtn').addEventListener('click', async function(){
   const out = document.getElementById('tkVerifyResult');
-  if(!supa || !currentUser){ out.textContent = 'Sign in to verify your ledger.'; return; }
+  if(!supa || !currentUser){ out.textContent = 'Your workspace is still loading. Try again in a moment.'; return; }
   out.textContent = 'Recomputing every hash from scratch…';
   try{
     const { data, error } = await supa.from('permission_ledger').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: true });
@@ -958,7 +1030,7 @@ document.getElementById('exportPdfBtn').addEventListener('click', async function
     const doc = new jsPDF();
     doc.setFontSize(14); doc.text('Hybrid Octopus OS, Permission Audit Report', 14, 18);
     doc.setFontSize(9);
-    doc.text('Account: ' + (currentUser.email||''), 14, 26);
+    doc.text('Workspace: ' + (currentUser.email||'private (no email)'), 14, 26);
     doc.text('Generated: ' + new Date().toLocaleString(), 14, 31);
     doc.text('Entries: ' + rows.length + '   (text in scripts the PDF font cannot draw is shown as ?; use the CSV for the full text)', 14, 36);
     doc.text('Integrity: ' + (broken ? ('BROKEN at ' + new Date(broken).toLocaleString()) : 'Verified, unbroken chain'), 14, 41);
@@ -993,6 +1065,22 @@ function renderMemoryList(){
   });
 }
 
+function refreshAccountBox(){
+  var line = document.getElementById('accountEmailLine'), box = document.getElementById('keepBox');
+  if(!line || !box) return;
+  if(hasVerifiedEmail()){
+    line.textContent = 'Workspace secured with ' + currentUser.email + '.';
+    box.style.display = 'none';
+  } else {
+    var pending = currentUser && currentUser.new_email;
+    line.textContent = pending
+      ? 'Waiting for you to confirm ' + pending + '. Open the link we emailed.'
+      : 'Private workspace, kept in this browser. No account needed.';
+    box.style.display = 'block';
+  }
+  renderTeamModal();
+}
+
 // ---- Your data and account ----
 (function(){
   const modal = document.getElementById('accountModal');
@@ -1000,7 +1088,7 @@ function renderMemoryList(){
   const input = document.getElementById('deleteConfirmInput');
   const delBtn = document.getElementById('deleteAccountBtn');
   document.getElementById('accountBtn').addEventListener('click', function(){
-    document.getElementById('accountEmailLine').textContent = currentUser && currentUser.email ? 'Signed in as ' + currentUser.email : '';
+    refreshAccountBox();
     status.textContent = ''; input.value = ''; delBtn.disabled = true;
     modal.classList.add('open');
   });
@@ -1020,6 +1108,24 @@ function renderMemoryList(){
       status.textContent = 'Downloaded.';
     } catch(err){ status.textContent = 'Could not export: ' + (err && err.message ? err.message : 'unknown error'); }
   });
+  var keepBtn = document.getElementById('keepEmailBtn');
+  keepBtn.addEventListener('click', async function(){
+    var email = document.getElementById('keepEmail').value.trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)){ status.textContent = 'Enter a valid email address.'; return; }
+    keepBtn.disabled = true; status.textContent = 'Sending…';
+    try{
+      var r = await supa.auth.updateUser({ email: email }, { emailRedirectTo: window.location.origin });
+      if(r.error){
+        status.textContent = /already|registered|exists/i.test(r.error.message)
+          ? 'That email already has a workspace. Use a different one.'
+          : 'Could not send the confirmation: ' + r.error.message;
+      } else {
+        status.textContent = 'Check your inbox and open the confirmation link once. Your workspace will then be secured to ' + email + '.';
+        refreshAccountBox();
+      }
+    } catch(e){ status.textContent = 'Could not reach the service. Try again.'; }
+    setTimeout(function(){ keepBtn.disabled = false; }, 30000);
+  });
   delBtn.addEventListener('click', async function(){
     if(input.value.trim() !== 'DELETE') return;
     delBtn.disabled = true;
@@ -1028,7 +1134,7 @@ function renderMemoryList(){
       await callFn('account', { action: 'delete', confirm: 'DELETE' });
       try{ await supa.auth.signOut(); } catch(e){}
       try{ window.localStorage.clear(); } catch(e){}
-      status.textContent = 'Your account and data are erased.';
+      status.textContent = 'Your workspace and data are erased. Starting a fresh one…';
       setTimeout(function(){ window.location.reload(); }, 1500);
     } catch(err){ status.textContent = 'Could not delete: ' + (err && err.message ? err.message : 'unknown error'); delBtn.disabled = false; }
   });

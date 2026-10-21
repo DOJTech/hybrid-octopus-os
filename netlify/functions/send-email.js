@@ -4,7 +4,8 @@ const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 // The one real world action Hybrid Octopus OS performs: sending an email.
 // It is protected by a SERVER SIDE approval gate, not just a button in the
 // browser. A send only goes through when ALL of these are true:
-//   1. the caller is signed in,
+//   1. the caller has a confirmed email on their workspace (anonymous
+//      workspaces cannot send, so every message is attributable),
 //   2. they pass the id of a ledger entry recording a human "granted" at
 //      the Approval stage, on the same intention, within the last 30 minutes,
 //   3. the intention was classified as an email action,
@@ -18,6 +19,7 @@ const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 
 const APPROVAL_MAX_AGE_MS = 30 * 60 * 1000;
 const DAILY_EMAIL_CAP = 5;
+const GLOBAL_DAILY_CAP = Number(process.env.HOS_GLOBAL_EMAIL_CAP) || 200; // across all users, protects the sending domain
 const EMAIL_RE = /^[^\s@<>"',;:()]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 
 exports.handler = api(async function (ctx) {
@@ -33,6 +35,10 @@ exports.handler = api(async function (ctx) {
     throw new ApiError(403, 'approval_required', 'A recorded human approval is required before anything is sent.');
   }
   if (!process.env.RESEND_API_KEY) throw new ApiError(503, 'not_configured', 'Email sending is not configured on this deployment.');
+
+  if (ctx.user.is_anonymous || !ctx.user.email) {
+    throw new ApiError(403, 'verify_email_required', 'To send a real email, add and confirm your email under My data first, so the recipient knows who it is from.');
+  }
 
   const sb = ctx.supabase;
 
@@ -61,6 +67,8 @@ exports.handler = api(async function (ctx) {
     log('error', 'dispatch_table_missing_or_unreadable', { code: cntErr.code });
     throw new ApiError(503, 'not_configured', 'Email safety tables are not installed yet. Run supabase/hardening.sql.');
   }
+  const gl = await sb.from('email_dispatches').select('id', { count: 'exact', head: true }).gte('created_at', dayStart.toISOString());
+  if (!gl.error && (gl.count || 0) >= GLOBAL_DAILY_CAP) throw new ApiError(429, 'email_busy', 'Email sending is at capacity for today. Please try again tomorrow.');
   if ((count || 0) >= DAILY_EMAIL_CAP) throw new ApiError(429, 'email_cap', 'Daily email limit reached (' + DAILY_EMAIL_CAP + '). Try again tomorrow.');
 
   // (4) single use: the unique constraint on approval_id makes a second send fail
@@ -73,7 +81,7 @@ exports.handler = api(async function (ctx) {
     throw new ApiError(503, 'unavailable', 'The service is temporarily unavailable.');
   }
 
-  const sender = ctx.user.email || 'a Hybrid Octopus OS user';
+  const sender = ctx.user.email;
   const footer = '\n\n—\nSent via Hybrid Octopus OS on behalf of ' + sender + ', who reviewed and approved this message. Reply to contact them directly.';
   try {
     const ctrl = new AbortController();

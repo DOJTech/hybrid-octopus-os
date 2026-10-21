@@ -1,7 +1,7 @@
 'use strict';
 // Hybrid Octopus OS v3 features: live integrity badge, Command Center,
-// Case files, command palette, voice input, idle sign-out, offline banner,
-// sign out of all devices, modal focus handling, installable app.
+// Case files, command palette, voice input, offline banner,
+// modal focus handling, installable app.
 // Founder - Anurag Yadav. Partner and Builder - Dolapo Oyatomi.
 //
 // Loaded after app.js and shares its globals (supa, currentUser, callFn,
@@ -101,7 +101,7 @@
 
   async function loadCommandCenter() {
     var body = $('ccBody');
-    if (!signedIn()) { body.textContent = 'Sign in to see your Command Center.'; return; }
+    if (!signedIn()) { body.textContent = 'Your workspace is still loading. Try again in a moment.'; return; }
     body.textContent = 'Loading…';
     try {
       var today = new Date().toISOString().slice(0, 10);
@@ -177,7 +177,7 @@
     var box = $('cfList');
     $('cfDetail').style.display = 'none'; box.style.display = '';
     ['cfBackBtn', 'cfJsonBtn', 'cfPdfBtn'].forEach(function (id) { $(id).style.display = 'none'; });
-    if (!signedIn()) { box.textContent = 'Sign in to see your case files.'; return; }
+    if (!signedIn()) { box.textContent = 'Your workspace is still loading. Try again in a moment.'; return; }
     box.textContent = 'Loading…';
     var res = await supa.from('intentions').select('id,intention,domain,status,created_at').order('created_at', { ascending: false }).limit(100);
     if (res.error) { box.textContent = 'Could not load case files.'; return; }
@@ -229,7 +229,7 @@
         doc.splitTextToSize(pdfSafe(txt), W).forEach(function (l) { if (y > 280) { doc.addPage(); y = 18; } doc.text(l, 14, y); y += (size || 10) * 0.5 + 2; });
       }
       line('Hybrid Octopus OS, Case File', 15, true); y += 2;
-      line('Account: ' + (currentUser.email || '') + '   Generated: ' + new Date().toLocaleString(), 8);
+      line('Workspace: ' + (currentUser.email || 'private (no email)') + '   Generated: ' + new Date().toLocaleString(), 8);
       line('Text in scripts the PDF font cannot draw is shown as ?. Use the JSON export for the full text.', 8); y += 3;
       line('Intention', 11, true); line(c.intention); line((c.domain || 'general') + ' | ' + c.status + ' | ' + new Date(c.created_at).toLocaleString(), 8); y += 3;
       var u = c.understanding || {}, rec = c.recommendation || {}, con = c.consequence || {}, out = c.outcome || {}, lr = c.learning || {};
@@ -268,8 +268,6 @@
     { label: 'Language: Portuguese', hint: 'pt', run: function () { setLanguage('pt'); } },
     { label: 'Language: Hindi', hint: 'hi', run: function () { setLanguage('hi'); } },
     { label: 'Dictate an intention (voice)', hint: 'microphone', run: function () { voiceToggle(); } },
-    { label: 'Sign out', hint: 'this device', run: function () { clickId('signOutBtn'); } },
-    { label: 'Sign out of all devices', hint: 'security', run: function () { clickId('signOutAllBtn'); } },
   ];
   var palSel = 0, palItems = COMMANDS.slice();
   function renderPalette() {
@@ -326,37 +324,9 @@
     btn.addEventListener('click', voiceToggle);
   })();
 
-  // ---------------------------------------------------------------- idle sign-out
-  (function idle() {
-    var IDLE = num(window.__HOS_IDLE_MS) || 30 * 60 * 1000, WARN = num(window.__HOS_IDLE_WARN_MS) || 2 * 60 * 1000;
-    var warnT = null, outT = null, last = 0;
-    function reset(force) {
-      var now = Date.now(); if (!force && now - last < 1000) return;
-      last = now; clearTimeout(warnT); clearTimeout(outT); $('idleToast').style.display = 'none';
-      if (!signedIn()) return;
-      warnT = setTimeout(function () { if (signedIn()) $('idleToast').style.display = 'flex'; }, Math.max(1000, IDLE - WARN));
-      outT = setTimeout(async function () {
-        if (!signedIn()) return;
-        try { await supa.auth.signOut(); } catch (e) {}
-        window.location.reload();
-      }, IDLE);
-    }
-    // While the warning is showing, only the button keeps the session alive.
-    ['mousemove', 'keydown', 'click', 'touchstart', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { if ($('idleToast').style.display === 'none') reset(false); }, { passive: true }); });
-    $('idleStayBtn').addEventListener('click', function () { reset(true); });
-    setInterval(function () { if (signedIn() && !warnT) reset(true); }, 1000);
-  })();
-
   // ---------------------------------------------------------------- offline banner
   function netState() { $('netBanner').style.display = navigator.onLine === false ? 'block' : 'none'; }
   window.addEventListener('online', netState); window.addEventListener('offline', netState); netState();
-
-  // ---------------------------------------------------------------- sign out everywhere
-  $('signOutAllBtn').addEventListener('click', async function () {
-    if (!signedIn()) return;
-    try { await supa.auth.signOut({ scope: 'global' }); } catch (e) {}
-    window.location.reload();
-  });
 
   // ---------------------------------------------------------------- modal focus handling
   (function modals() {

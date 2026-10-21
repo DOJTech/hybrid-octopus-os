@@ -206,9 +206,37 @@ const DAILY_LIMIT = 40; // reasoning calls per user per UTC day
 // Atomic when the database function from supabase/hardening.sql exists.
 // If that migration has not been run yet, falls back to the older
 // read then write method so the site keeps working during rollout.
-async function checkRateLimit(user) {
+const IP_DAILY_LIMIT = Number(process.env.HOS_IP_DAILY_LIMIT) || 300; // per network, anonymous workspaces only
+
+function clientIp(event) {
+  const h = (event && event.headers) || {};
+  const raw = h['x-nf-client-connection-ip'] || h['client-ip'] || String(h['x-forwarded-for'] || '').split(',')[0] || '';
+  return String(raw).trim().slice(0, 64);
+}
+
+// Anonymous workspaces are free to create, so also cap each network address.
+// Fails open (with a warning) if the migration has not been run yet, so a
+// missing table never takes the product down.
+async function checkIpLimit(user, event) {
+  if (!user || !user.is_anonymous) return { limited: false };
+  const ip = clientIp(event);
+  if (!ip) return { limited: false };
+  const hash = crypto.createHash('sha256').update(ip + '|' + (process.env.HOS_IP_SALT || 'hos-v1')).digest('hex');
+  const today = new Date().toISOString().slice(0, 10);
+  const rpc = await getSupabaseAdmin().rpc('hos_bump_ip', { p_ip: hash, p_day: today, p_limit: IP_DAILY_LIMIT });
+  if (rpc.error || !Array.isArray(rpc.data) || !rpc.data.length) {
+    log('warn', 'ip_limit_unavailable', { code: rpc.error && rpc.error.code || null });
+    return { limited: false };
+  }
+  return { limited: !rpc.data[0].allowed };
+}
+
+async function checkRateLimit(user, event) {
   const supabase = getSupabaseAdmin();
   const today = new Date().toISOString().slice(0, 10);
+
+  const ipl = await checkIpLimit(user, event);
+  if (ipl.limited) return { limited: true, current: DAILY_LIMIT, limit: DAILY_LIMIT };
 
   const rpc = await supabase.rpc('hos_bump_usage', { p_user: user.id, p_day: today, p_limit: DAILY_LIMIT });
   if (!rpc.error && Array.isArray(rpc.data) && rpc.data.length) {
@@ -273,10 +301,10 @@ function api(handlerFn, opts) {
       if ((event.body || '').length > o.maxBody) return json(413, { error: 'too_large', message: 'That request is too large.', requestId: rid });
 
       const auth = await requireUser(event);
-      if (auth.error) return json(401, { error: auth.error, message: 'Please sign in again.', requestId: rid });
+      if (auth.error) return json(401, { error: auth.error, message: 'Your session ended. Please reload the page.', requestId: rid });
 
       if (o.rateLimit) {
-        const limit = await checkRateLimit(auth.user);
+        const limit = await checkRateLimit(auth.user, event);
         if (limit.limited) {
           return json(429, { error: 'rate_limited', message: 'Daily limit reached (' + limit.limit + ' reasoning calls per day). Try again tomorrow.', requestId: rid });
         }

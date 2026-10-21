@@ -16,20 +16,18 @@
 <div class="bg-field"></div>
 <canvas id="bgCanvas" aria-hidden="true"></canvas>
 
-<div id="authGate" style="position:fixed;inset:0;z-index:200;background:rgba(5,8,16,0.78);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;">
-  <div style="max-width:360px;width:100%;padding:0 24px;text-align:center;">
-    <div class="brand" style="justify-content:center;margin-bottom:28px;">
+<div id="bootGate" role="status" aria-live="polite" style="position:fixed;inset:0;z-index:200;background:rgba(5,8,16,0.82);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;">
+  <div style="max-width:380px;width:100%;padding:0 24px;text-align:center;">
+    <div class="brand" style="justify-content:center;margin-bottom:24px;">
       <div class="brand-mark"></div>
       <span class="brand-name">Hybrid Octopus OS</span>
     </div>
-    <div id="authForm">
-      <p style="color:var(--ink-dim);font-size:0.92rem;line-height:1.6;margin:0 0 20px;">Sign in with your email. Every intention, permission, and memory below is tied to your account and no one else's — enforced by the database, not by this page.</p>
-      <input id="authEmail" type="email" placeholder="you@example.com" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;color:var(--ink);font-family:inherit;font-size:0.92rem;margin-bottom:10px;outline:none;">
-      <button id="authSendBtn" class="begin-btn" style="width:100%;justify-content:center;">Send magic link</button>
-      <p id="authStatus" style="color:var(--ink-faint);font-size:0.8rem;margin-top:14px;min-height:1.2em;"></p>
-      <p style="color:var(--ink-faint);font-size:0.72rem;line-height:1.5;margin-top:18px;">Your data is private to your account, stored securely, and never sold. <a href="privacy.html" style="color:var(--ink-faint);text-decoration:underline;">Privacy</a> · <a href="terms.html" style="color:var(--ink-faint);text-decoration:underline;">Terms</a> · <a href="mailto:hybridoctopusos@gmail.com?subject=Hybrid%20Octopus%20OS%20feedback" style="color:var(--ink-faint);text-decoration:underline;">Send feedback</a></p>
+    <p id="bootMsg" style="color:var(--ink-dim);font-size:0.92rem;line-height:1.6;margin:0;">Starting your private workspace…</p>
+    <div id="bootError" style="display:none;margin-top:14px;">
+      <p id="bootErrorText" style="color:var(--risk);font-size:0.84rem;line-height:1.6;margin:0 0 14px;"></p>
+      <button id="bootRetryBtn" class="begin-btn" style="width:100%;justify-content:center;">Try again</button>
     </div>
-    <div id="authConfigWarning" style="display:none;color:var(--risk);font-size:0.82rem;line-height:1.6;">Sign in is temporarily unavailable. Please refresh the page, or try again in a minute.</div>
+    <p style="color:var(--ink-faint);font-size:0.72rem;line-height:1.5;margin-top:22px;">No account needed. Your work is private to this browser and never sold. <a href="privacy.html" style="color:var(--ink-faint);text-decoration:underline;">Privacy</a> · <a href="terms.html" style="color:var(--ink-faint);text-decoration:underline;">Terms</a> · <a href="mailto:hybridoctopusos@gmail.com?subject=Hybrid%20Octopus%20OS%20feedback" style="color:var(--ink-faint);text-decoration:underline;">Send feedback</a></p>
   </div>
 </div>
 
@@ -58,7 +56,6 @@
       <button class="icon-btn" id="memoryBtn"><span class="dot"></span>Memory</button>
       <button class="icon-btn" id="accountBtn"><span class="dot"></span>My data</button>
       <button class="icon-btn" id="paletteBtn" title="Command palette (Ctrl+K or Cmd+K)" aria-label="Open command palette">&#8984;K</button>
-      <button class="icon-btn" id="signOutBtn"><span class="dot"></span>Sign out</button>
     </div>
   </div>
 </nav>
@@ -328,6 +325,7 @@
       <p style="font-size:0.78rem;color:var(--ink-faint);">New: lets a teammate see and approve intentions you run as a team, not just you. This is new, real, multi account logic, worth testing yourself with a second account before trusting it with people you work with.</p>
     </div>
     <div class="modal-body">
+      <div id="teamNeedEmail" style="display:none;color:var(--ink-dim);font-size:0.85rem;line-height:1.6;">Teams need a confirmed email so people can invite you and so approvals are attributed to a real person. Open <b>My data</b>, add your email and confirm it, then come back here.</div>
       <div id="teamNoTeam" style="display:none;">
         <label style="display:block;font-size:0.78rem;color:var(--ink-faint);margin-bottom:8px;">You are not part of a team yet.</label>
         <input id="newTeamName" type="text" placeholder="Team name" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);font-family:inherit;margin-bottom:8px;">
@@ -386,7 +384,6 @@
 </div>
 
 <div id="netBanner" role="status" aria-live="polite" style="display:none;">You are offline. Changes will not save until the connection returns.</div>
-<div id="idleToast" role="alertdialog" aria-live="assertive" style="display:none;"><span>You will be signed out soon because of inactivity.</span> <button class="btn primary" id="idleStayBtn">Stay signed in</button></div>
 
 <div class="modal-overlay" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
   <div class="modal">
@@ -397,11 +394,15 @@
     <div class="modal-body">
       <p id="accountEmailLine" style="color:var(--ink-dim);font-size:0.85rem;margin:0 0 14px;"></p>
       <button class="btn" id="exportDataBtn">Download all my data (JSON)</button>
-      <button class="btn ghost" id="signOutAllBtn" style="margin-left:8px;">Sign out of all devices</button>
+      <div id="keepBox" style="display:none;margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft);">
+        <p style="color:var(--ink-dim);font-size:0.82rem;line-height:1.6;margin:0 0 10px;"><b>Keep this workspace (optional).</b> Right now your work lives in this browser only, so clearing site data would lose it. Add an email to secure it. It is also needed to send real emails and to use Teams. We send one confirmation link and nothing else.</p>
+        <input id="keepEmail" type="email" autocomplete="email" placeholder="you@example.com" style="width:60%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--ink);font-family:inherit;margin-right:8px;">
+        <button class="btn" id="keepEmailBtn">Send confirmation</button>
+      </div>
       <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft);">
-        <p style="color:var(--ink-dim);font-size:0.82rem;line-height:1.6;margin:0 0 10px;">Delete account: permanently erases your intentions, permission ledger, memory, team membership and your login. This cannot be undone. Type <b>DELETE</b> to confirm.</p>
+        <p style="color:var(--ink-dim);font-size:0.82rem;line-height:1.6;margin:0 0 10px;">Erase everything: permanently removes your intentions, permission ledger, memory, team membership and this workspace. This cannot be undone. Type <b>DELETE</b> to confirm.</p>
         <input id="deleteConfirmInput" type="text" autocomplete="off" placeholder="DELETE" style="width:140px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--ink);font-family:inherit;margin-right:8px;">
-        <button class="btn danger" id="deleteAccountBtn" disabled>Delete my account</button>
+        <button class="btn danger" id="deleteAccountBtn" disabled>Erase my workspace</button>
       </div>
       <p id="accountStatus" role="status" style="margin-top:14px;font-size:0.8rem;color:var(--ink-faint);min-height:1.2em;"></p>
     </div>

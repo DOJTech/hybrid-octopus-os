@@ -168,3 +168,72 @@ do $$
 begin
   alter table public.permission_ledger add constraint ledger_text_len check (char_length(permission) <= 600 and char_length(stage) <= 80) not valid;
 exception when duplicate_object then null; end $$;
+
+-- ---------------------------------------------------------------- 7. anonymous workspaces
+-- The app no longer has a sign in screen: every visitor gets a private
+-- anonymous Supabase session. That is still a real separate identity, so every
+-- rule above keeps working. Because anyone can create one, two extra controls:
+--
+--  a) A per network daily cap, so clearing browser storage over and over does
+--     not buy unlimited AI calls. Only a salted hash of the network address is
+--     stored, never the address itself.
+--  b) A purge for abandoned anonymous workspaces (no activity for N days; N is
+--     never allowed below 30). It removes the workspace's rows and then its login.
+create table if not exists public.ip_usage (
+  ip_hash text not null,
+  day date not null,
+  count int not null default 0,
+  primary key (ip_hash, day)
+);
+alter table public.ip_usage enable row level security;
+-- no policies on purpose: only the server (service role) touches this table.
+
+create or replace function public.hos_bump_ip(p_ip text, p_day date, p_limit int)
+returns table(allowed boolean, used int)
+language plpgsql security definer set search_path = public as $$
+declare v int;
+begin
+  insert into public.ip_usage (ip_hash, day, count) values (p_ip, p_day, 1)
+  on conflict (ip_hash, day) do update set count = public.ip_usage.count + 1
+    where public.ip_usage.count < p_limit
+  returning public.ip_usage.count into v;
+  if v is null then
+    select a.count into v from public.ip_usage a where a.ip_hash = p_ip and a.day = p_day;
+    return query select false, coalesce(v, 0);
+  else
+    return query select true, v;
+  end if;
+end $$;
+revoke all on function public.hos_bump_ip(text, date, int) from public, anon, authenticated;
+grant execute on function public.hos_bump_ip(text, date, int) to service_role;
+
+create or replace function public.hos_purge_stale_anonymous(p_days int default 90)
+returns int
+language plpgsql security definer set search_path = public, auth as $$
+declare n int; d int := greatest(coalesce(p_days, 90), 30); ids uuid[];
+begin
+  select coalesce(array_agg(u.id), '{}') into ids from auth.users u
+  where u.is_anonymous is true
+    and u.created_at < now() - make_interval(days => d)
+    and not exists (select 1 from public.api_usage a where a.user_id = u.id and a.day > current_date - d)
+    and not exists (select 1 from public.intentions i where i.user_id = u.id and i.created_at > now() - make_interval(days => d));
+  if coalesce(array_length(ids, 1), 0) = 0 then
+    delete from public.ip_usage where day < current_date - 7;
+    return 0;
+  end if;
+  delete from public.email_dispatches where user_id = any(ids);
+  delete from public.permission_ledger where user_id = any(ids);
+  delete from public.memory_items where user_id = any(ids);
+  delete from public.intentions where user_id = any(ids);
+  delete from public.api_usage where user_id = any(ids);
+  delete from public.team_members where user_id = any(ids);
+  delete from public.teams where owner_id = any(ids);
+  delete from auth.users where id = any(ids);
+  get diagnostics n = row_count;
+  delete from public.ip_usage where day < current_date - 7;
+  return n;
+end $$;
+revoke all on function public.hos_purge_stale_anonymous(int) from public, anon, authenticated;
+grant execute on function public.hos_purge_stale_anonymous(int) to service_role;
+-- Optional, in Supabase: Database > Extensions > enable pg_cron, then run once:
+--   select cron.schedule('hos-purge-anon', '0 3 * * *', $$select public.hos_purge_stale_anonymous(90)$$);

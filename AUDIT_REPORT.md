@@ -51,3 +51,20 @@ Command Center, always on ledger integrity badge, Case files with JSON and PDF e
 - Not load tested. Costs are capped per user per day, not globally.
 - Voice input uses the browser's own speech service, so audio leaves the device to that vendor (Google in Chrome). It is optional and labelled.
 - Prompt injection is mitigated, not solved. The blast radius is small because the model cannot act and every email is typed, reviewed and approved by a person.
+
+
+## Update 21 October 2026: sign-in removed
+
+Request: remove the sign-in screen. Done with Supabase anonymous sessions, so the security model is unchanged: every visitor is still a distinct authenticated identity and row level security, the ledger, rate limits and the email gate all still apply.
+
+New risks created by removing sign-in, and what was done:
+
+| Risk | Control | Evidence |
+|---|---|---|
+| Anyone could send email through the project's sender with no identity | Sending now requires a confirmed email on the workspace; 5 per user per day; 200 per day overall (`HOS_GLOBAL_EMAIL_CAP`) | backend tests: anonymous refused, global cap |
+| Clearing browser storage gives a fresh quota of AI calls | Per network daily cap, stored as a salted hash only | backend and SQL tests |
+| Unlimited junk workspaces | `hos_purge_stale_anonymous` (never under 30 days; spares active ones) and Supabase's own anonymous sign-in rate limit | SQL tests |
+| Losing the browser data loses the workspace | Optional "Keep this workspace" email confirmation under My data; stated on the Privacy page | browser test |
+| Teams need people to be addressable | Teams require a confirmed email | browser test |
+
+Still open: turn on CAPTCHA in Supabase (needs a Cloudflare Turnstile key), restoring a secured workspace on a second device has no UI yet, and legal text needs review.

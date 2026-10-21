@@ -53,9 +53,16 @@ function makeFake(seed) {
         t[k] = (t[k] || 0) + 1;
         return Promise.resolve({ data: [{ allowed: true, used: t[k] }], error: null });
       }
+      if (name === 'hos_bump_ip') {
+        const t = tables.__ip = tables.__ip || {};
+        const k = args.p_ip + args.p_day;
+        if ((t[k] || 0) >= args.p_limit) return Promise.resolve({ data: [{ allowed: false, used: t[k] }], error: null });
+        t[k] = (t[k] || 0) + 1;
+        return Promise.resolve({ data: [{ allowed: true, used: t[k] }], error: null });
+      }
       return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
     },
-    auth: { admin: { deleteUser: function (id) { client.deleted = id; return Promise.resolve({ error: null }); } }, getUser: function (token) { return Promise.resolve(token === 'good' ? { data: { user: { id: 'user-1', email: 'me@x.com' } }, error: null } : { data: null, error: { message: 'bad' } }); } },
+    auth: { admin: { deleteUser: function (id) { client.deleted = id; return Promise.resolve({ error: null }); } }, getUser: function (token) { const users = { good: { id: 'user-1', email: 'me@x.com' }, anon: { id: 'anon-1', email: '', is_anonymous: true } }; return Promise.resolve(users[token] ? { data: { user: users[token] }, error: null } : { data: null, error: { message: 'bad' } }); } },
   };
   return { client: client, tables: tables, failures: failures };
 }

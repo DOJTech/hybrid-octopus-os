@@ -199,3 +199,38 @@ test('account: export returns only own data; delete needs confirm, wipes own row
   assert.equal(fake.tables.memory_items.length, 1);
   assert.equal(fake.client.deleted, 'user-1');
 });
+
+test('anonymous workspaces: can use the app, cannot send real email, per network cap applies', async function () {
+  seed(function (t) { t.intentions[0].user_id = 'anon-1'; t.permission_ledger[0].user_id = 'anon-1'; });
+  mockFetch(200);
+  // email is refused for an anonymous workspace, even with a perfect approval
+  const r = await call(sendEmail, good, 'anon');
+  assert.equal(r.status, 403); assert.equal(r.body.error, 'verify_email_required');
+  assert.equal(sent.length, 0);
+  // but the reasoning endpoints work for them
+  global.fetch = async function () { return { ok: true, status: 200, json: async function () { return { choices: [{ message: { content: '{"domain":"general","capabilities":["reasoning"],"actionType":"other","constraints":[]}' } }] }; } }; };
+  assert.equal((await call(understand, { intention: 'Plan a product launch for Q4' }, 'anon')).status, 200);
+  // network cap: only anonymous users are counted, and it fails closed once exceeded
+  seed();
+  const ev = { headers: { 'x-nf-client-connection-ip': '203.0.113.9' } };
+  let last;
+  process.env.HOS_IP_DAILY_LIMIT = '3';
+  delete require.cache[require.resolve(F + '/_common')];
+  const c2 = require(F + '/_common');
+  for (let i = 0; i < 5; i++) last = await c2.checkRateLimit({ id: 'anon-' + i, is_anonymous: true }, ev);
+  assert.equal(last.limited, true, 'fourth anonymous workspace on one network is limited');
+  const verified = await c2.checkRateLimit({ id: 'real-1' }, ev);
+  assert.equal(verified.limited, false, 'confirmed users are not counted against the network cap');
+  delete process.env.HOS_IP_DAILY_LIMIT;
+});
+
+test('send-email: global daily cap protects the sending domain', async function () {
+  process.env.HOS_GLOBAL_EMAIL_CAP = '2';
+  delete require.cache[require.resolve(F + '/send-email')];
+  const se = require(F + '/send-email').handler;
+  seed(function (t) { for (let i = 0; i < 2; i++) t.email_dispatches.push({ id: 'g' + i, approval_id: 'g' + i, user_id: 'someone-' + i, created_at: new Date().toISOString() }); });
+  mockFetch(200);
+  assert.equal((await call(se, good)).body.error, 'email_busy');
+  assert.equal(sent.length, 0);
+  delete process.env.HOS_GLOBAL_EMAIL_CAP;
+});

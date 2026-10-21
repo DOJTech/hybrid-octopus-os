@@ -5,18 +5,19 @@
 <style>body{overflow:auto;} .doc{max-width:720px;margin:0 auto;padding:48px 24px 80px;line-height:1.7;} .doc h1{font-size:2rem;margin-bottom:6px;} .doc h2{font-size:1.15rem;margin:32px 0 8px;color:var(--signal);} .doc p,.doc li{color:var(--ink-dim);font-size:0.95rem;} .doc a{color:var(--signal);} .note{border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin:20px 0;color:var(--ink-dim);font-size:0.88rem;}</style>
 </head><body><div class="doc">
 <p><a href="/">&larr; Back to Hybrid Octopus OS</a></p>
-<h1>Privacy</h1><p>Last updated: 17 October 2026</p>
+<h1>Privacy</h1><p>Last updated: 21 October 2026</p>
 <div class="note">This is an early product. This page describes what the software actually does today, in plain language. It is a working draft and has not yet been reviewed by a lawyer; it will be before any paid or enterprise launch.</div>
 <h2>What we store</h2><ul>
-<li>Your sign in email address (handled by Supabase Auth).</li>
+<li>A private workspace identifier. You do not create an account: your browser is given a random anonymous identity so your data stays separate from everyone else's. It lives in your browser's storage.</li>
+<li>An email address, only if you choose to add one under My data to secure your workspace, send real emails or use teams (handled by Supabase Auth).</li>
 <li>The intentions you type, the AI's analysis of them, your approvals and rejections, outcomes, and the lessons you approve for memory.</li>
 <li>A permission ledger: a tamper evident record of every grant, denial or revocation, each entry chained to the previous one by a cryptographic hash.</li>
 <li>If you use the email feature: the recipient, subject and delivery status of messages you chose to send.</li>
 <li>If you use team mode: team names and the email addresses and roles of members.</li>
-<li>A daily usage counter, used only to limit abuse.</li>
+<li>A daily usage counter, used only to limit abuse, plus a one way scrambled (hashed) form of your network address so that one network cannot create unlimited workspaces. The address itself is not stored.</li>
 </ul>
 <h2>Who processes it</h2><ul>
-<li><b>Supabase</b> stores the database and handles sign in.</li>
+<li><b>Supabase</b> stores the database and issues the private workspace identity.</li>
 <li><b>Groq</b> runs the AI model. The text of your intention and the stage results needed for the next stage are sent to it to generate answers. Do not enter passwords, card numbers or other secrets.</li>
 <li><b>Resend</b> delivers an email only when you approve and send one.</li>
 <li><b>Your browser's speech service</b>, only if you press Speak: the audio is sent to your browser vendor for transcription. We never receive the audio, only the text.</li>
@@ -27,11 +28,11 @@
 <li>Nothing is sent to anyone outside you without an approval you recorded.</li>
 </ul>
 <h2>Your controls</h2><ul>
-<li>Open <b>My data</b> in the top bar to download everything stored about you, or to permanently delete your account and all of it.</li>
+<li>Open <b>My data</b> in the top bar to download everything stored about you, or to permanently erase your workspace and all of it.</li>
 <li>Forget any remembered lesson at any time from the memory panel. Switch memory off per session.</li>
 <li>Export your permission ledger as CSV or PDF, and verify its integrity, from the Permission ledger panel.</li>
 </ul>
-<h2>Retention</h2><p>Data is kept until you delete it. Deleting your account removes your rows and your login. Backups held by our database provider may persist for a short period afterwards.</p>
-<h2>Security</h2><p>Every table is protected by row level security so that one account cannot read another's rows. Server functions verify your sign in on every request. To report a vulnerability, email <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a>.</p>
+<h2>Retention</h2><p>Data is kept until you delete it. Workspaces with no activity for 90 days or more may be removed automatically. Erasing your workspace removes your rows and your identity. Backups held by our database provider may persist for a short period afterwards.</p>
+<h2>Security</h2><p>Every table is protected by row level security so that one workspace cannot read another's rows. Server functions verify your workspace identity on every request. Because there is no password, clearing your browser's site data without first adding an email can make your workspace unreachable. To report a vulnerability, email <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a>.</p>
 <h2>Contact</h2><p>Privacy questions or requests: <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a>.</p><p style="margin-top:40px;font-size:0.8rem;color:var(--ink-faint);">Hybrid Octopus OS, Founder - Anurag Yadav, Partner and Builder - Dolapo Oyatomi. Questions: <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a></p>
 </div></body></html>

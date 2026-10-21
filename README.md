@@ -22,9 +22,9 @@ Live: https://therealhybridoctopusos.netlify.app/
 | Command Center | Live numbers from your own records: approvals, rejections, risk mix, 14 day activity, AI calls left today, emails sent, ledger health. |
 | Always on integrity badge | Top bar re-checks your whole ledger chain in the browser after every change and turns red if any entry was altered. |
 | Case files | Every past intention with its full record. Replay the reasoning and approvals, export as JSON or PDF. |
-| Command palette | Ctrl+K (Cmd+K on Mac): jump anywhere, switch language, export, verify, sign out. |
+| Command palette | Ctrl+K (Cmd+K on Mac): jump anywhere, switch language, export, verify. |
 | Voice input | "Speak" button where the browser supports it. The browser sends the audio to its own speech service. |
-| Safety nets | Auto sign out after 30 idle minutes (with a warning), offline banner, focus kept inside pop ups, installable as an app on phone or desktop. |
+| Safety nets | No sign-in screen (private workspace starts by itself), offline banner, focus kept inside pop ups, installable as an app on phone or desktop. |
 
 What it does **not** do: stream tokens as they are generated, act on any system other than email, or make the ledger immune to the site operator (see AUDIT_REPORT.md).
 
@@ -32,7 +32,7 @@ What it does **not** do: stream tokens as they are generated, act on any system 
 
 ```
 Browser (public/)  ->  Netlify Functions (netlify/functions/)  ->  Supabase (Postgres + Auth, RLS)
- static, no inline JS      verify sign in on every call             rate limit, ledger, email gate
+ static, no inline JS      verify the workspace token on every call             rate limit, ledger, email gate
  self hosted libs/fonts    Groq (model), Resend (email)
 ```
 
@@ -67,11 +67,17 @@ Resend note: until you verify a sending domain, Resend only delivers to the emai
 
 ## Deploy
 
-1. Supabase, SQL editor: run `supabase/hardening.sql`.
-2. Upload the CONTENTS of this folder to the GitHub repo (main). Netlify deploys automatically.
-3. Open `/health?deep=1` on the site: expect `{"ok":true,"database":true}`.
-4. Sign in, run an intention end to end, open "My data" and "Permission ledger → Verify integrity".
+1. Supabase, Authentication, Sign In / Providers: switch ON **Allow anonymous sign-ins**. Without it the app shows "not fully switched on". Strongly recommended too: Authentication, Attack Protection, enable CAPTCHA (Cloudflare Turnstile is free).
+2. Supabase, SQL editor: run `supabase/hardening.sql` (safe to run again).
+3. Optional Netlify variables: `HOS_IP_DAILY_LIMIT` (default 300 AI calls per network per day for anonymous workspaces), `HOS_GLOBAL_EMAIL_CAP` (default 200 emails per day in total), `HOS_IP_SALT` (any random string).
+4. Upload the CONTENTS of this folder to the GitHub repo (main). Netlify deploys automatically.
+5. Open `/health?deep=1` on the site: expect `{"ok":true,"database":true}`.
+6. Open the site (no sign in), run an intention end to end, open "My data" and "Permission ledger → Verify integrity".
 
 ## Feedback and security reports
 
 hybridoctopusos@gmail.com
+
+## How identity works now
+
+There is no login. Each browser gets a private anonymous workspace; the database still separates everyone by that identity. People can attach and confirm an email under **My data** to secure the workspace. A confirmed email is required to send real email and to use Teams. Anonymous workspaces with no activity for 90 days can be removed by `hos_purge_stale_anonymous` (schedule it with pg_cron, see the end of `supabase/hardening.sql`).
