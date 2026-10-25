@@ -1,4 +1,4 @@
-const { api, callModel, parseModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
+const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
 
 exports.handler = api(async function (ctx) {
   const b = ctx.body;
@@ -22,10 +22,12 @@ exports.handler = api(async function (ctx) {
     '"succeeded": one sentence on what can honestly be called successful,\n' +
     '"failed": one sentence on what did not happen or is still unverified}';
 
-  const parsed = parseModelJson(await callModel(prompt, 500));
+  const routed = await callModelJson(prompt, 500, 'outcome');
+  const parsed = routed.data;
   return json(200, {
     actual: cleanText(parsed.actual, 600),
     succeeded: cleanText(parsed.succeeded, 400),
     failed: cleanText(parsed.failed, 400),
+    route: routed.route,
   });
 });

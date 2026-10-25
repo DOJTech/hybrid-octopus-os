@@ -11,6 +11,10 @@
 <li>A private workspace identifier. You do not create an account: your browser is given a random anonymous identity so your data stays separate from everyone else's. It lives in your browser's storage.</li>
 <li>An email address, only if you choose to add one under My data to secure your workspace, send real emails or use teams (handled by Supabase Auth).</li>
 <li>The intentions you type, the AI's analysis of them, your approvals and rejections, outcomes, and the lessons you approve for memory.</li>
+<li>Goals and projects you choose to save. Relevant ones are sent to the AI model with a request so its answer fits your situation. You can switch this off, and delete any item, in the Memory panel.</li>
+<li>An offline copy of your goals, lessons, recent cases and ledger, kept only in this browser so the app can be read without a connection. Remove it any time under My data.</li>
+<li>If you publish a case link: a frozen summary (your question, the recommendation, risks and comparison), a one way hash of the link's secret, its expiry and how many times it was opened. Anyone with the link can read the summary until it expires or you withdraw it.</li>
+<li>Model health counters: which model answered, whether it succeeded and how long it took. No text and no identity is stored with them.</li>
 <li>A permission ledger: a tamper evident record of every grant, denial or revocation, each entry chained to the previous one by a cryptographic hash.</li>
 <li>If you use the email feature: the recipient, subject and delivery status of messages you chose to send.</li>
 <li>If you use team mode: team names and the email addresses and roles of members.</li>
@@ -18,7 +22,7 @@
 </ul>
 <h2>Who processes it</h2><ul>
 <li><b>Supabase</b> stores the database and issues the private workspace identity.</li>
-<li><b>Groq</b> runs the AI model. The text of your intention and the stage results needed for the next stage are sent to it to generate answers. Do not enter passwords, card numbers or other secrets.</li>
+<li><b>Groq</b> (and, if the operator configures one, a self hosted model) runs the AI model; the app picks the model per task and shows you which one answered. The text of your intention and the stage results needed for the next stage are sent to it to generate answers. Do not enter passwords, card numbers or other secrets.</li>
 <li><b>Resend</b> delivers an email only when you approve and send one.</li>
 <li><b>Your browser's speech service</b>, only if you press Speak: the audio is sent to your browser vendor for transcription. We never receive the audio, only the text.</li>
 <li><b>Netlify</b> hosts the site and runs the server functions.</li>

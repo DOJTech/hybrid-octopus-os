@@ -224,6 +224,8 @@ begin
   delete from public.email_dispatches where user_id = any(ids);
   delete from public.permission_ledger where user_id = any(ids);
   delete from public.memory_items where user_id = any(ids);
+  delete from public.goals where user_id = any(ids);
+  delete from public.case_shares where user_id = any(ids);
   delete from public.intentions where user_id = any(ids);
   delete from public.api_usage where user_id = any(ids);
   delete from public.team_members where user_id = any(ids);
@@ -237,3 +239,110 @@ revoke all on function public.hos_purge_stale_anonymous(int) from public, anon, 
 grant execute on function public.hos_purge_stale_anonymous(int) to service_role;
 -- Optional, in Supabase: Database > Extensions > enable pg_cron, then run once:
 --   select cron.schedule('hos-purge-anon', '0 3 * * *', $$select public.hos_purge_stale_anonymous(90)$$);
+
+-- ---------------------------------------------------------------- 8. goals, projects, comparisons
+-- Persistent context: what a person chose to keep, beyond approved lessons.
+-- Each person can only ever see and change their own rows.
+create table if not exists public.goals (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade default auth.uid(),
+  kind text not null default 'goal' check (kind in ('goal', 'project', 'note')),
+  title text not null check (char_length(title) between 1 and 160),
+  details text check (details is null or char_length(details) <= 1000),
+  status text not null default 'active' check (status in ('active', 'done', 'archived')),
+  uses int not null default 0,
+  last_used_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists goals_user_updated on public.goals (user_id, updated_at desc);
+alter table public.goals enable row level security;
+drop policy if exists "own goals select" on public.goals;
+drop policy if exists "own goals insert" on public.goals;
+drop policy if exists "own goals update" on public.goals;
+drop policy if exists "own goals delete" on public.goals;
+create policy "own goals select" on public.goals for select using (auth.uid() = user_id);
+create policy "own goals insert" on public.goals for insert with check (auth.uid() = user_id);
+create policy "own goals update" on public.goals for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "own goals delete" on public.goals for delete using (auth.uid() = user_id);
+
+create or replace function public.hos_goals_guard() returns trigger
+language plpgsql as $$
+begin
+  if tg_op = 'INSERT' then
+    if (select count(*) from public.goals g where g.user_id = new.user_id) >= 100 then
+      raise exception 'goal limit reached (100)';
+    end if;
+  end if;
+  new.updated_at := now();
+  return new;
+end $$;
+drop trigger if exists hos_goals_guard_trg on public.goals;
+create trigger hos_goals_guard_trg before insert or update on public.goals for each row execute function public.hos_goals_guard();
+
+-- Show people what is actually used, and keep each comparison with its case.
+alter table public.memory_items add column if not exists uses int not null default 0;
+alter table public.memory_items add column if not exists last_used_at timestamptz;
+alter table public.intentions add column if not exists comparison jsonb;
+
+-- (case_shares is created below; the purge function above references it only at run time)
+-- 9. Model health (no personal data) and shareable case links.
+create table if not exists public.model_stats (
+  id bigserial primary key,
+  model_id text not null,
+  task text not null,
+  ok boolean not null,
+  failure text,
+  ms int not null default 0,
+  created_at timestamptz not null default now()
+);
+create index if not exists model_stats_recent on public.model_stats (created_at desc, model_id);
+alter table public.model_stats enable row level security;
+-- no policies on purpose: only the server (service role) touches this table.
+
+create or replace function public.hos_model_health(p_minutes int default 30)
+returns table(model_id text, attempts int, failures int, avg_ms int)
+language plpgsql security definer set search_path = public as $$
+begin
+  if random() < 0.05 then
+    delete from public.model_stats where created_at < now() - interval '14 days';
+  end if;
+  return query
+    select s.model_id, count(*)::int, count(*) filter (where not s.ok)::int, coalesce(avg(s.ms) filter (where s.ok), 0)::int
+    from public.model_stats s
+    where s.created_at > now() - make_interval(mins => greatest(1, least(coalesce(p_minutes, 30), 10080)))
+    group by s.model_id;
+end $$;
+revoke all on function public.hos_model_health(int) from public, anon, authenticated;
+grant execute on function public.hos_model_health(int) to service_role;
+
+create table if not exists public.case_shares (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null,
+  intention_id uuid not null,
+  approval_id uuid not null unique,
+  token_hash text not null unique,
+  title text not null,
+  snapshot jsonb not null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz,
+  views int not null default 0
+);
+create index if not exists case_shares_user on public.case_shares (user_id, created_at desc);
+alter table public.case_shares enable row level security;
+drop policy if exists "own shares select" on public.case_shares;
+create policy "own shares select" on public.case_shares for select using (auth.uid() = user_id);
+-- inserts, revocation and public reads happen only on the server (service role).
+
+create or replace function public.hos_share_view(p_hash text)
+returns table(title text, snapshot jsonb, expires_at timestamptz)
+language plpgsql security definer set search_path = public as $$
+begin
+  return query
+    update public.case_shares c set views = c.views + 1
+    where c.token_hash = p_hash and c.revoked_at is null and c.expires_at > now()
+    returning c.title, c.snapshot, c.expires_at;
+end $$;
+revoke all on function public.hos_share_view(text) from public, anon, authenticated;
+grant execute on function public.hos_share_view(text) to service_role;

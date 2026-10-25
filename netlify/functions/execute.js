@@ -1,4 +1,4 @@
-const { api, callModel, parseModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
+const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
 
 // Generates a live, non templated plan of concrete steps for the approved
 // recommendation. This function does NOT itself touch any outside system.
@@ -20,11 +20,12 @@ exports.handler = api(async function (ctx) {
     'Respond with ONLY a JSON object, no markdown fences:\n' +
     '{"steps": array of 3-6 short strings, each an imperative action}';
 
-  const parsed = parseModelJson(await callModel(prompt, 500));
+  const routed = await callModelJson(prompt, 500, 'execute');
+  const parsed = routed.data;
   const steps = (Array.isArray(parsed.steps) ? parsed.steps : [])
     .filter(function (s) { return typeof s === 'string' && s.trim(); })
     .map(function (s) { return cleanText(s, 300); })
     .slice(0, 6);
   if (!steps.length) return json(502, { error: 'reasoning_failed', message: 'The reasoning service returned no steps. Please retry.' });
-  return json(200, { steps: steps });
+  return json(200, { steps: steps, route: routed.route });
 });

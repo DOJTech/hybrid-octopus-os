@@ -25,15 +25,16 @@ function authedHeaders() {
   };
 }
 
-async function callFn(name, payload, retried) {
+async function callFn(name, payload, retried, method) {
   const ctrl = new AbortController();
   const timer = setTimeout(function(){ ctrl.abort(); }, 30000);
   let resp;
   try {
+    const isGet = method === 'GET';
     resp = await fetch('/.netlify/functions/' + name, {
-      method: 'POST',
+      method: isGet ? 'GET' : 'POST',
       headers: authedHeaders(),
-      body: JSON.stringify(payload || {}),
+      body: isGet ? undefined : JSON.stringify(payload || {}),
       signal: ctrl.signal,
     });
   } catch (e) {
@@ -47,7 +48,7 @@ async function callFn(name, payload, retried) {
       if (!retried && supa) {
         try {
           var rr = await supa.auth.refreshSession();
-          if (rr && rr.data && rr.data.session) { currentSession = rr.data.session; currentUser = rr.data.session.user; return callFn(name, payload, true); }
+          if (rr && rr.data && rr.data.session) { currentSession = rr.data.session; currentUser = rr.data.session.user; return callFn(name, payload, true, method); }
         } catch (e) {}
       }
       throw new Error('Your session ended. Please reload the page to continue.');
@@ -122,10 +123,14 @@ async function startSession() {
       s = an.data && an.data.session;
     }
     if (!s) throw new Error('no session');
+    if (offlineMode) leaveOfflineMode();
     applySession(s);
   } catch (e) {
     console.error('session start failed', e);
-    bootFail(sessionErrorText(e));
+    const snap = readSnapshot();
+    if (snap && isNetworkError(e)) { enterOfflineMode(snap); }
+    else if (navigator.onLine === false) { bootFail('You are offline. Connect once to set up your workspace. After that, reading your goals, lessons, cases and ledger keeps working offline.'); }
+    else { bootFail(sessionErrorText(e)); }
   } finally { __hosStarting = false; }
 }
 
@@ -179,6 +184,73 @@ let memoryEnabled = true;
 let memoryItems = [];
 let permissionLedger = [];
 let storageAvailable = false;
+let offlineMode = false;
+let goalItems = [];
+let goalsAvailable = true;
+
+// ---- Offline copy: what this device keeps so the app still opens and reads without a connection
+const SNAP_KEY = 'hos_snapshot_v1';
+function readSnapshot(){ try{ const s = JSON.parse(window.localStorage.getItem(SNAP_KEY) || 'null'); return s && s.v === 1 ? s : null; } catch(e){ return null; } }
+function writeSnapshot(obj){ try{ window.localStorage.setItem(SNAP_KEY, JSON.stringify(Object.assign({ v:1, savedAt: Date.now() }, obj))); } catch(e){} }
+let snapTimer = null;
+function scheduleSnapshot(){
+  if(offlineMode || !storageAvailable || !supa || !currentUser) return;
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(saveSnapshotNow, 2500);
+}
+async function saveSnapshotNow(){
+  try{
+    if(offlineMode || !supa || !currentUser) return;
+    const res = await Promise.all([
+      fetchFullLedger(),
+      supa.from('intentions').select('*').order('created_at', { ascending: false }).limit(60),
+    ]);
+    if(res[1].error) return;
+    writeSnapshot({ userId: currentUser.id, goals: goalItems, memory: memoryItems, ledger: res[0].slice(-500), cases: res[1].data || [] });
+  } catch(e){}
+}
+function isNetworkError(e){
+  const m = String(e && e.message || e || '');
+  return navigator.onLine === false || /fetch|network|failed to|load failed|timeout/i.test(m);
+}
+function mapLedgerRows(rows){
+  return (rows || []).map(function(r){ return { id:r.id, time:r.created_at, stage:r.stage, action:r.action, intention:'', domain:'', permission:r.permission }; });
+}
+function mapCaseRows(rows){
+  return (rows || []).map(function(r){ return { id:r.id, goal:r.intention, domain:r.domain, status:r.status, time:new Date(r.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) }; });
+}
+function enterOfflineMode(snap){
+  offlineMode = true; storageAvailable = false; currentSession = null;
+  currentUser = { id: snap.userId, is_anonymous: true, offline: true };
+  goalItems = snap.goals || []; memoryItems = snap.memory || [];
+  permissionLedger = mapLedgerRows((snap.ledger || []).slice().reverse().slice(0, 100));
+  continuityLog = mapCaseRows(snap.cases || []).slice(0, 50);
+  bootOk();
+  const pill = document.getElementById('offlinePill');
+  pill.classList.add('on');
+  pill.title = 'Working from the copy saved on this device at ' + new Date(snap.savedAt).toLocaleString() + '. Reasoning and saving need a connection.';
+  const badge = document.getElementById('tkStorageBadge');
+  badge.textContent = 'offline copy from ' + new Date(snap.savedAt).toLocaleString(); badge.style.color = 'var(--gold)';
+  renderTrustLedger(); renderMemoryList(); renderGoals(); renderContinuity();
+  notice('You are offline. You can read your goals, lessons, cases and ledger. Reasoning and saving need a connection.');
+}
+function leaveOfflineMode(){
+  offlineMode = false;
+  document.getElementById('offlinePill').classList.remove('on');
+}
+function contextEnabled(){ try{ return window.localStorage.getItem('hos_use_context') !== '0'; } catch(e){ return true; } }
+function routeLine(route){
+  if(!route || !route.model) return '';
+  const secs = (route.ms / 1000).toFixed(1);
+  return 'Answered by <b>' + escapeHtml(route.model.label) + '</b> (' + escapeHtml(route.model.where) + ', ' + escapeHtml(route.model.tier) + ' model) in ' + secs + 's. Why this model: ' + escapeHtml(route.why) +
+    (route.fallbackUsed ? ' <span class="fb">Fallback used: the first choice did not answer, so the next model took over.</span>' : '') +
+    (route.demoted && route.demoted.length ? ' <span class="fb">Skipped as first choice because it has been failing recently: ' + route.demoted.map(escapeHtml).join(', ') + '.</span>' : '');
+}
+function showRoute(id, route){
+  const el = document.getElementById(id); if(!el) return;
+  const t = routeLine(route);
+  el.innerHTML = t; el.style.display = t ? '' : 'none';
+}
 
 function escapeHtml(s){
   return String(s==null?'':s).replace(/[&<>"'`]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]; });
@@ -190,14 +262,24 @@ function escapeHtml(s){
 // another device physically cannot see these rows, enforced by the database.
 async function loadUserData(){
   try{
-    const [ledgerRes, memRes, intRes] = await Promise.all([
+    const [ledgerRes, memRes, intRes, goalRes] = await Promise.all([
       supa.from('permission_ledger').select('*').order('created_at', { ascending: false }).limit(100),
       supa.from('memory_items').select('*').order('created_at', { ascending: false }).limit(100),
       supa.from('intentions').select('*').order('created_at', { ascending: false }).limit(50),
+      supa.from('goals').select('*').order('updated_at', { ascending: false }).limit(100),
     ]);
-    permissionLedger = (ledgerRes.data || []).map(function(r){ return { id:r.id, time:r.created_at, stage:r.stage, action:r.action, intention:'', domain:'', permission:r.permission }; });
-    memoryItems = (memRes.data || []).map(function(r){ return { id:r.id, text:r.text, why:r.why }; });
-    continuityLog = (intRes.data || []).map(function(r){ return { id:r.id, goal:r.intention, domain:r.domain, status:r.status, time:new Date(r.created_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}) }; });
+    const errs = [ledgerRes.error, memRes.error, intRes.error].filter(Boolean);
+    if(errs.length){
+      const snap = readSnapshot();
+      if(snap && isNetworkError(errs[0])){ enterOfflineMode(snap); return; }
+      throw errs[0];
+    }
+    if(offlineMode) leaveOfflineMode();
+    permissionLedger = mapLedgerRows(ledgerRes.data);
+    memoryItems = (memRes.data || []).map(function(r){ return { id:r.id, text:r.text, why:r.why, uses:r.uses || 0, last_used_at:r.last_used_at || null }; });
+    continuityLog = mapCaseRows(intRes.data);
+    goalsAvailable = !goalRes.error;
+    goalItems = goalRes.error ? [] : (goalRes.data || []);
     storageAvailable = true;
     document.getElementById('tkStorageBadge').textContent = 'real database, connected';
     document.getElementById('tkStorageBadge').style.color = 'var(--signal)';
@@ -208,8 +290,10 @@ async function loadUserData(){
   }
   renderTrustLedger();
   renderMemoryList();
+  renderGoals();
   renderContinuity();
   claimPendingInvite().then(loadTeamData);
+  scheduleSnapshot();
 }
 
 let activeTeamId = null;
@@ -527,7 +611,7 @@ async function runOrchestration(){
   }, 1100);
 
   try{
-    session.recommendation = await callFn('recommend', { intention: session.intention, understanding: session.understanding, language: selectedLanguage });
+    session.recommendation = await callFn('recommend', { intention: session.intention, understanding: session.understanding, language: selectedLanguage, useContext: contextEnabled() });
     session.consequence = await callFn('consequence', { intention: session.intention, recommendation: session.recommendation, language: selectedLanguage });
     clearInterval(phaseTimer);
     statusRow.innerHTML = '<span class="chk">✓</span>Live recommendation ready.';
@@ -558,15 +642,80 @@ function renderRecommendation(){
   document.getElementById('recoEvidence').innerHTML = r.evidence.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
   document.getElementById('recoRisks').innerHTML = r.risks.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
   document.getElementById('recoAlternatives').innerHTML = r.alternatives.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
-  const memNote = document.getElementById('recoMemoryNote');
-  if(r.memoryApplied && r.memoryApplied.length){
-    memNote.innerHTML = '◈ Informed by something learned from you before: ' + r.memoryApplied.map(escapeHtml).join('; ');
-  } else if(r.memoryConsidered){
-    memNote.textContent = '◈ Checked ' + r.memoryConsidered + ' past lesson' + (r.memoryConsidered===1?'':'s') + ', none applied directly here.';
-  } else {
-    memNote.textContent = '';
-  }
+  document.getElementById('recoMemoryNote').textContent = '';
+  renderContextBox(r);
+  showRoute('recoRoute', r.route);
+  const cp = document.getElementById('comparePanel');
+  if(session.comparison){ renderComparison(session.comparison); } else { cp.style.display = 'none'; cp.innerHTML = ''; }
 }
+
+function renderContextBox(r){
+  const box = document.getElementById('recoContext');
+  const used = r.contextUsed || [], offered = r.contextOffered || [], cons = r.contextConsidered || { goals:0, lessons:0 };
+  const label = function(x){ return x.type === 'goal' ? 'Your saved goal' : 'A lesson you approved'; };
+  if(!used.length && !offered.length && !(cons.goals || cons.lessons)){
+    box.style.display = contextEnabled() ? 'none' : '';
+    box.innerHTML = contextEnabled() ? '' : '<h4>Your saved context</h4>Switched off for this run, so nothing you saved was shown to the model.';
+    return;
+  }
+  let html = '<h4>Your saved context</h4>';
+  if(used.length){
+    html += 'Shaped this answer:<ul>' + used.map(function(x){ return '<li><b>' + escapeHtml(label(x)) + ':</b> ' + escapeHtml(x.text) + ' <small>(' + escapeHtml(x.reason) + ')</small></li>'; }).join('') + '</ul>';
+  } else {
+    html += 'Checked ' + cons.goals + ' goal' + (cons.goals===1?'':'s') + ' and ' + cons.lessons + ' lesson' + (cons.lessons===1?'':'s') + ' you saved. None applied directly here.';
+  }
+  const rest = offered.filter(function(o){ return !used.some(function(u){ return u.ref === o.ref; }); });
+  if(rest.length){
+    html += '<details><summary>Also looked at, not used (' + rest.length + ')</summary><ul>' + rest.map(function(x){ return '<li>' + escapeHtml(x.text) + ' <small>(' + escapeHtml(x.reason) + ')</small></li>'; }).join('') + '</ul></details>';
+  }
+  box.innerHTML = html; box.style.display = '';
+}
+
+// ---- Decision intelligence: options side by side, never presented as certain
+async function runComparison(){
+  const panel = document.getElementById('comparePanel');
+  const btn = document.getElementById('compareBtn');
+  panel.style.display = ''; panel.innerHTML = '<div class="cmp-note">Comparing options, with their assumptions and trade offs…</div>';
+  btn.disabled = true;
+  try{
+    const res = await callFn('compare', {
+      intention: session.intention, understanding: session.understanding, recommendation: session.recommendation,
+      intentionId: session.intentionRowId || null, language: selectedLanguage, useContext: contextEnabled(),
+    });
+    session.comparison = res;
+    renderComparison(res);
+    if(session.intentionRowId) scheduleSnapshot();
+  } catch(err){
+    panel.innerHTML = '<div class="cmp-note" style="color:var(--risk);">Could not compare: ' + escapeHtml(err && err.message ? err.message : 'unknown error') + '</div>';
+  } finally { btn.disabled = false; }
+}
+function renderComparison(c){
+  const panel = document.getElementById('comparePanel');
+  const li = function(a){ return (a||[]).map(function(x){ return '<li>' + escapeHtml(x) + '</li>'; }).join(''); };
+  const cards = c.options.map(function(o){
+    const lead = c.leading && o.name === c.leading;
+    return '<div class="cmp-card' + (lead ? ' lead' : '') + '"><h4>' + escapeHtml(o.name) + (lead ? '<span class="badge">currently favoured</span>' : '') + '</h4>' +
+      '<p class="sum">' + escapeHtml(o.summary) + '</p>' +
+      '<h5>Only works if</h5><ul>' + li(o.assumptions) + '</ul>' +
+      '<h5>For</h5><ul class="pros">' + li(o.pros) + '</ul>' +
+      '<h5>Against</h5><ul class="cons">' + li(o.cons) + '</ul>' +
+      '<h5>If you choose it</h5><p class="sum" style="margin:0;">' + escapeHtml(o.consequence) + '</p>' +
+      '<div class="tags"><span>Undo: ' + escapeHtml(o.reversibility) + '</span><span>Effort: ' + escapeHtml(o.effort) + '</span><span>Confidence ' + o.confidence + '%, not certainty</span></div>' +
+      '<div class="cmp-bar"><i style="width:' + Math.max(2, o.confidence) + '%"></i></div></div>';
+  }).join('');
+  const used = (c.contextUsed || []).map(function(x){ return escapeHtml(x.text); });
+  panel.innerHTML =
+    '<div class="cmp-head"><h3>Options compared</h3><span class="cmp-cert ' + escapeHtml(c.certainty) + '">How solid the facts are: ' + escapeHtml(c.certainty) + '</span></div>' +
+    (c.tradeoff ? '<p class="cmp-note"><b>Core trade off:</b> ' + escapeHtml(c.tradeoff) + '</p>' : '') +
+    '<div class="cmp-grid">' + cards + '</div>' +
+    (c.changeMyMind ? '<p class="cmp-note"><b>What would change this:</b> ' + escapeHtml(c.changeMyMind) + '</p>' : '') +
+    ((c.verifyFirst || []).length ? '<p class="cmp-note"><b>Check these first:</b></p><ul class="cmp-note" style="margin-top:0;">' + li(c.verifyFirst) + '</ul>' : '') +
+    (used.length ? '<p class="cmp-foot">Used from what you saved: ' + used.join('; ') + '</p>' : '') +
+    '<p class="cmp-foot">These are model estimates from what you told it, not facts. Nothing here is certain, and nothing happens until you approve it.</p>' +
+    '<div class="route-chip">' + routeLine(c.route) + '</div>';
+  panel.style.display = '';
+}
+document.getElementById('compareBtn').addEventListener('click', runComparison);
 document.getElementById('toConsequenceBtn').addEventListener('click', function(){ renderConsequence(); goToStage(4); });
 
 function renderConsequence(){
@@ -583,6 +732,7 @@ function renderConsequence(){
     high: 'color:var(--risk);font-weight:700;',
   };
   const level = c.riskLevel || 'medium';
+  showRoute('cpRoute', c.route);
   badge.innerHTML = '<span style="'+(riskStyle[level]||riskStyle.medium)+'">● Risk level: '+escapeHtml(level)+'</span>' +
     (c.requiresExtraConfirm ? ' <span style="color:var(--ink-faint);font-weight:400;">— extra confirmation required before approval</span>' : '');
 }
@@ -655,6 +805,7 @@ async function runExecution(){
   document.getElementById('pauseExecBtn').textContent = 'Pause';
   session.execLog = [];
 
+  document.getElementById('shareResult').style.display = 'none'; document.getElementById('shareStatus').textContent = '';
   const emailPanel = document.getElementById('realEmailPanel');
   const isEmailAction = !!(session.understanding && session.understanding.actionType === 'email');
   emailPanel.style.display = isEmailAction ? 'block' : 'none';
@@ -798,7 +949,10 @@ document.getElementById('approveLearningBtn').addEventListener('click', async fu
     renderMemoryList();
     if(storageAvailable && supa && currentUser){
       try{
-        await supa.from('memory_items').insert({ user_id: currentUser.id, text: item.text, why: item.why, domain: session.learning.domain });
+        const ins = await supa.from('memory_items').insert({ user_id: currentUser.id, text: item.text, why: item.why, domain: session.learning.domain }).select('id').single();
+        if(ins.error) throw ins.error;
+        item.id = ins.data.id; item.uses = 0;
+        scheduleSnapshot();
       } catch(err){ console.error('memory write failed', err); }
     }
   }
@@ -973,7 +1127,51 @@ document.getElementById('verifyLedgerBtn').addEventListener('click', async funct
   } catch(err){ out.textContent = 'Could not verify: ' + (err && err.message ? err.message : 'unknown error'); }
 });
 
+
+// ---- Ledger receipts: proof of where the chain stood, kept by the person.
+// A receipt holds the newest entry's hash and the entry count. Later, the
+// ledger must still contain that exact entry at that exact position. If rows
+// were deleted or rewritten, it cannot. The operator cannot forge it without
+// breaking the chain, and the person holds the copy.
+async function chainedRows(){
+  const rows = await fetchFullLedger();
+  return rows.filter(function(r){ return r.hash; });
+}
+document.getElementById('receiptSaveBtn').addEventListener('click', async function(){
+  const out = document.getElementById('tkVerifyResult');
+  try{
+    const rows = await chainedRows();
+    if(!rows.length){ out.textContent = 'Nothing to put in a receipt yet.'; return; }
+    const head = rows[rows.length - 1];
+    const receipt = { type: 'hybrid-octopus-ledger-receipt', version: 1, issuedAt: new Date().toISOString(), chainedEntries: rows.length, headHash: head.hash, headTime: new Date(head.created_at).toISOString() };
+    const blob = new Blob([JSON.stringify(receipt, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = 'hybrid-octopus-ledger-receipt-' + receipt.issuedAt.slice(0,10) + '.json';
+    document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    out.innerHTML = '<span style="color:var(--signal);">Receipt saved for ' + rows.length + ' entries. Keep it somewhere you control. Later, Check receipt proves nothing before this point was removed or rewritten.</span>';
+  } catch(err){ out.textContent = 'Could not save a receipt: ' + (err && err.message ? err.message : 'unknown error'); }
+});
+document.getElementById('receiptCheckBtn').addEventListener('click', function(){ document.getElementById('receiptFile').click(); });
+document.getElementById('receiptFile').addEventListener('change', async function(ev){
+  const out = document.getElementById('tkVerifyResult');
+  const f = ev.target.files && ev.target.files[0]; ev.target.value = '';
+  if(!f) return;
+  try{
+    if(f.size > 20000) throw new Error('That file is too large to be a receipt.');
+    const r = JSON.parse(await f.text());
+    if(!r || r.type !== 'hybrid-octopus-ledger-receipt' || !/^[0-9a-f]{64}$/.test(String(r.headHash)) || !(r.chainedEntries >= 1)) throw new Error('That is not a ledger receipt.');
+    const rows = await chainedRows();
+    const idx = rows.findIndex(function(x){ return x.hash === r.headHash; });
+    if(idx === -1){ out.innerHTML = '<span style="color:var(--risk);">Does not match. The entry this receipt recorded is no longer in your ledger, so entries were removed or rewritten after ' + escapeHtml(new Date(r.issuedAt).toLocaleString()) + '.</span>'; return; }
+    if(idx + 1 !== r.chainedEntries){ out.innerHTML = '<span style="color:var(--risk);">Does not match. The receipt entry is now at position ' + (idx + 1) + ' but was at ' + r.chainedEntries + ', so earlier entries were added or removed.</span>'; return; }
+    const newer = rows.length - 1 - idx;
+    out.innerHTML = '<span style="color:var(--signal);">Matches. Everything up to ' + escapeHtml(new Date(r.headTime).toLocaleString()) + ' (' + r.chainedEntries + ' entries) is exactly as when the receipt was issued. ' + newer + ' newer entr' + (newer === 1 ? 'y has' : 'ies have') + ' been added since. Run Verify integrity to check the chain itself.</span>';
+  } catch(err){ out.textContent = 'Could not check: ' + (err && err.message ? err.message : 'unknown error'); }
+});
+
 async function fetchFullLedger(){
+  if(offlineMode){ const sn = readSnapshot(); return sn ? (sn.ledger || []) : []; }
   const { data, error } = await supa.from('permission_ledger').select('*').eq('user_id', currentUser.id).order('created_at', { ascending: true });
   if(error) throw error;
   return data || [];
@@ -1046,18 +1244,26 @@ document.getElementById('exportPdfBtn').addEventListener('click', async function
   } catch(err){ alert('Export failed: ' + (err && err.message ? err.message : 'unknown error')); }
 });
 
+function usedLine(x){
+  const n = x.uses || 0;
+  if(!n) return 'not used yet';
+  let t = 'used ' + n + (n===1?' time':' times');
+  if(x.last_used_at){ const d = Math.max(0, Math.round((Date.now() - Date.parse(x.last_used_at)) / 86400000)); t += ', last ' + (d===0 ? 'today' : d + ' day' + (d===1?'':'s') + ' ago'); }
+  return t;
+}
 function renderMemoryList(){
   const el = document.getElementById('memoryList');
   if(!memoryItems.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:20px;">{nothing remembered yet, approve a learning to see it here}</div>'; return; }
   el.innerHTML = memoryItems.map(function(m,i){
-    return '<div class="mem-item"><div><div class="mi-text">'+escapeHtml(m.text)+'</div><div class="mi-why">'+escapeHtml(m.why)+'</div></div><div class="mi-actions"><button data-i="'+i+'" class="del-mem">Forget</button></div></div>';
+    return '<div class="mem-item"><div><div class="mi-text">'+escapeHtml(m.text)+'</div><div class="mi-why">'+escapeHtml(m.why)+' · '+escapeHtml(usedLine(m))+'</div></div><div class="mi-actions"><button data-i="'+i+'" class="del-mem">Forget</button></div></div>';
   }).join('');
   el.querySelectorAll('.del-mem').forEach(function(b){
     b.addEventListener('click', async function(){
+      if(offlineMode){ notice('You are offline. Reconnect to forget a lesson.'); return; }
       const removed = memoryItems.splice(Number(b.dataset.i),1)[0];
       renderMemoryList();
       if(removed && removed.id && storageAvailable && supa){
-        try{ await supa.from('memory_items').delete().eq('id', removed.id); }
+        try{ await supa.from('memory_items').delete().eq('id', removed.id); scheduleSnapshot(); }
         catch(err){ console.error('memory delete failed', err); }
       }
       if(removed) tkLogPermission('revoked', 'forgot a previously remembered pattern: ' + removed.text);
@@ -1065,7 +1271,128 @@ function renderMemoryList(){
   });
 }
 
+// ---- Goals and projects: said once, kept, retrieved when relevant
+function renderGoals(){
+  const el = document.getElementById('goalList'); if(!el) return;
+  const add = document.getElementById('addGoalBtn');
+  if(!goalsAvailable){
+    el.innerHTML = '<div class="drawer-empty" style="margin-top:12px;">Goals need the latest database update (run supabase/hardening.sql once). Lessons still work.</div>';
+    add.disabled = true; return;
+  }
+  add.disabled = false;
+  if(!goalItems.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:12px;">{nothing saved yet. Say a goal once and Octopus will use it whenever it is relevant}</div>'; return; }
+  const kindName = { goal:'Goal', project:'Project', note:'Note' };
+  el.innerHTML = goalItems.filter(function(g){ return g.status !== 'archived'; }).map(function(g){
+    const done = g.status === 'done';
+    return '<div class="goal-item' + (done ? ' done' : '') + '"><div><div class="gi-title"><span class="gi-kind">' + escapeHtml(kindName[g.kind] || 'Goal') + '</span>' + escapeHtml(g.title) + '</div>' +
+      (g.details ? '<div class="gi-det">' + escapeHtml(g.details) + '</div>' : '') +
+      '<div class="gi-meta">' + escapeHtml(usedLine(g)) + '</div></div>' +
+      '<div class="gi-actions"><button data-id="' + escapeHtml(g.id) + '" class="gi-done">' + (done ? 'Reopen' : 'Mark done') + '</button><button data-id="' + escapeHtml(g.id) + '" class="gi-del">Delete</button></div></div>';
+  }).join('');
+  el.querySelectorAll('.gi-done').forEach(function(b){ b.addEventListener('click', function(){ toggleGoalDone(b.dataset.id); }); });
+  el.querySelectorAll('.gi-del').forEach(function(b){ b.addEventListener('click', function(){ deleteGoal(b.dataset.id); }); });
+}
+function goalMsg(t, bad){ const e = document.getElementById('goalStatus'); e.textContent = t; e.style.color = bad ? 'var(--risk)' : 'var(--ink-faint)'; }
+document.getElementById('addGoalBtn').addEventListener('click', async function(){
+  const title = document.getElementById('goalTitle').value.trim();
+  const details = document.getElementById('goalDetails').value.trim();
+  const kind = document.getElementById('goalKind').value;
+  if(offlineMode){ goalMsg('You are offline. Reconnect to save.', true); return; }
+  if(!title){ goalMsg('Write a short title first.', true); return; }
+  if(!supa || !currentUser || !storageAvailable){ goalMsg('Your workspace is still loading. Try again in a moment.', true); return; }
+  const btn = document.getElementById('addGoalBtn'); btn.disabled = true; goalMsg('Saving…');
+  try{
+    const res = await supa.from('goals').insert({ user_id: currentUser.id, kind: kind, title: title.slice(0,160), details: details ? details.slice(0,1000) : null }).select('*').single();
+    if(res.error) throw res.error;
+    goalItems.unshift(res.data);
+    document.getElementById('goalTitle').value = ''; document.getElementById('goalDetails').value = '';
+    goalMsg('Saved. Octopus will use it whenever it is relevant.');
+    renderGoals(); scheduleSnapshot();
+  } catch(err){
+    goalMsg(/limit/i.test(String(err && err.message)) ? 'You have reached 100 saved items. Delete one first.' : 'Could not save. Please try again.', true);
+  } finally { btn.disabled = false; }
+});
+async function toggleGoalDone(id){
+  if(offlineMode){ notice('You are offline. Reconnect to change this.'); return; }
+  const g = goalItems.filter(function(x){ return x.id === id; })[0]; if(!g) return;
+  const status = g.status === 'done' ? 'active' : 'done';
+  const res = await supa.from('goals').update({ status: status, updated_at: new Date().toISOString() }).eq('id', id);
+  if(res.error){ goalMsg('Could not update. Please try again.', true); return; }
+  g.status = status; renderGoals(); scheduleSnapshot();
+}
+async function deleteGoal(id){
+  if(offlineMode){ notice('You are offline. Reconnect to delete.'); return; }
+  const res = await supa.from('goals').delete().eq('id', id);
+  if(res.error){ goalMsg('Could not delete. Please try again.', true); return; }
+  goalItems = goalItems.filter(function(x){ return x.id !== id; }); renderGoals(); scheduleSnapshot();
+}
+function setMemTab(which){
+  const goals = which === 'goals';
+  document.getElementById('memPaneGoals').style.display = goals ? '' : 'none';
+  document.getElementById('memPaneLessons').style.display = goals ? 'none' : '';
+  const a = document.getElementById('memTabGoals'), b = document.getElementById('memTabLessons');
+  a.classList.toggle('on', goals); b.classList.toggle('on', !goals);
+  a.setAttribute('aria-selected', String(goals)); b.setAttribute('aria-selected', String(!goals));
+}
+document.getElementById('memTabGoals').addEventListener('click', function(){ setMemTab('goals'); });
+document.getElementById('memTabLessons').addEventListener('click', function(){ setMemTab('lessons'); });
+(function(){
+  const t = document.getElementById('useContextToggle');
+  t.checked = contextEnabled();
+  t.addEventListener('change', function(){ try{ window.localStorage.setItem('hos_use_context', t.checked ? '1' : '0'); } catch(e){} });
+})();
+window.addEventListener('online', function(){
+  if(offlineMode){ notice('Back online. Refreshing your workspace…'); leaveOfflineMode(); __hosLoadedFor = null; startSession(); }
+});
+window.addEventListener('offline', function(){ if(!offlineMode) notice('You went offline. You can keep reading; reasoning and saving need a connection.'); });
+
+
+// ---- Share a case: second guarded real-world action
+document.getElementById('createShareBtn').addEventListener('click', async function(){
+  const st = document.getElementById('shareStatus');
+  if(offlineMode){ st.textContent = 'You are offline. Reconnect to share.'; return; }
+  if(!hasVerifiedEmail()){ st.textContent = 'Publishing a link needs a confirmed email, so what is shared is attributable to you. Open "My data", add your email, confirm it, then try again.'; return; }
+  if(!session.intentionRowId || !session.recommendation){ st.textContent = 'Nothing to share yet: the case is still loading.'; return; }
+  if(!window.confirm('Create a link that lets anyone who holds it read a frozen summary of this case for 7 days? You can withdraw it any time under My data.')) return;
+  const btn = document.getElementById('createShareBtn'); btn.disabled = true; st.textContent = 'Recording your approval…';
+  try{
+    const appr = await callFn('ledger', { action: 'granted', stage: 'Approval', intentionId: session.intentionRowId, permission: 'Approved sharing a read-only link to this case for 7 days' });
+    st.textContent = 'Creating the link…';
+    const res = await callFn('share-case', { action: 'create', intentionId: session.intentionRowId, approvalId: appr.id });
+    document.getElementById('shareUrl').value = res.url;
+    document.getElementById('shareResult').style.display = 'block';
+    st.textContent = 'Link created. Expires ' + new Date(res.expiresAt).toLocaleDateString() + '. Recorded in your ledger.';
+    session.execLog.push('Published a read-only case link (expires ' + res.expiresAt.slice(0,10) + ').');
+    loadUserData();
+  } catch(err){ st.textContent = 'Could not create the link: ' + (err && err.message ? err.message : 'unknown error'); }
+  finally { btn.disabled = false; }
+});
+document.getElementById('copyShareBtn').addEventListener('click', async function(){
+  const inp = document.getElementById('shareUrl');
+  try{ await navigator.clipboard.writeText(inp.value); document.getElementById('shareStatus').textContent = 'Copied.'; }
+  catch(e){ inp.select(); document.getElementById('shareStatus').textContent = 'Press Ctrl+C to copy.'; }
+});
+async function renderShareList(){
+  const el = document.getElementById('shareList'); if(!el) return;
+  if(!supa || !currentUser || offlineMode){ el.textContent = ''; return; }
+  const res = await supa.from('case_shares').select('id,title,created_at,expires_at,revoked_at,views').order('created_at', { ascending: false }).limit(20);
+  if(res.error){ el.textContent = 'Sharing is not set up on this deployment yet.'; return; }
+  const live = (res.data || []).filter(function(x){ return !x.revoked_at && Date.parse(x.expires_at) > Date.now(); });
+  if(!live.length){ el.textContent = 'No active links.'; return; }
+  el.innerHTML = live.map(function(x){
+    return '<div style="display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line-soft);"><span>' + escapeHtml(x.title) + '<br><small>expires ' + escapeHtml(new Date(x.expires_at).toLocaleDateString()) + ' · opened ' + (x.views || 0) + ' time' + (x.views === 1 ? '' : 's') + '</small></span><button class="btn ghost" data-id="' + escapeHtml(x.id) + '">Withdraw</button></div>';
+  }).join('');
+  el.querySelectorAll('button').forEach(function(b){
+    b.addEventListener('click', async function(){
+      b.disabled = true;
+      try{ await callFn('share-case', { action: 'revoke', shareId: b.dataset.id }); loadUserData(); } catch(err){ b.disabled = false; el.insertAdjacentHTML('afterbegin', '<div style="color:var(--risk);">Could not withdraw: ' + escapeHtml(err && err.message ? err.message : 'unknown error') + '</div>'); return; }
+      renderShareList();
+    });
+  });
+}
+
 function refreshAccountBox(){
+  renderShareList();
   var line = document.getElementById('accountEmailLine'), box = document.getElementById('keepBox');
   if(!line || !box) return;
   if(hasVerifiedEmail()){
@@ -1107,6 +1434,10 @@ function refreshAccountBox(){
       URL.revokeObjectURL(url);
       status.textContent = 'Downloaded.';
     } catch(err){ status.textContent = 'Could not export: ' + (err && err.message ? err.message : 'unknown error'); }
+  });
+  document.getElementById('clearOfflineBtn').addEventListener('click', function(){
+    try{ window.localStorage.removeItem(SNAP_KEY); status.textContent = 'The offline copy was removed from this device.'; }
+    catch(e){ status.textContent = 'Could not remove it. Clear this site\'s data in your browser settings.'; }
   });
   var keepBtn = document.getElementById('keepEmailBtn');
   keepBtn.addEventListener('click', async function(){

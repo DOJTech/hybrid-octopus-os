@@ -68,3 +68,9 @@ New risks created by removing sign-in, and what was done:
 | Teams need people to be addressable | Teams require a confirmed email | browser test |
 
 Still open: turn on CAPTCHA in Supabase (needs a Cloudflare Turnstile key), restoring a secured workspace on a second device has no UI yet, and legal text needs review.
+
+## Update 24 October 2026: v4
+Added goals memory, relevance retrieval, model router with fallback, option comparison, capabilities screen and offline reading. Tests: 22 backend, 55 SQL, 17 browser checks for the new screens. Not tested against live Groq, Supabase or Resend. Fast models may give weaker JSON than deep ones; bad answers fall through to the next model. Netlify's function timeout bounds the model budget (default 9s). Founder's own functions remain unaudited.
+
+## Update 24 October 2026: v5
+Added ledger receipts, model health with adaptive ordering, share-a-case (second guarded action), and an evaluation script. Tests: 36 backend, 73 SQL, 22 browser checks for the new screens plus earlier suites. Share links are the first feature that publishes content on our domain; mitigations: verified email, own approval, 5 link cap, frozen allow-listed fields, 7 day expiry, revoke, noindex, no-referrer, hash-only storage. Residual risk: anyone with a link can forward it until it expires or is revoked; a verified user could publish misleading text under our domain (their own question and model output). Not run against live services. The evaluation script has never been run with real keys.

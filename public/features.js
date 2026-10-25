@@ -99,9 +99,28 @@
     return '<svg viewBox="0 0 ' + w + ' ' + h + '" width="100%" role="img" aria-label="Permission events per day, last 14 days">' + bars + ticks + '</svg>';
   }
 
+  function capsCard(c) {
+    if (!c) return '';
+    var models = c.models.map(function (m) {
+      return '<div class="cap-row"><b>' + esc(m.label) + '</b><span>' + esc(m.tier) + ' · ' + esc(m.where) + ' · ' + (m.available ? 'available' : 'not configured') + (m.health ? ' · last 24h: ' + (m.health.attempts - m.health.failures) + ' of ' + m.health.attempts + ' answered, avg ' + m.health.avgMs + ' ms' + (m.health.struggling ? ' · <b>currently struggling, tried last</b>' : '') : ' · no recent traffic') + '</span></div>';
+    }).join('');
+    var tasks = c.tasks.map(function (t) {
+      return '<div class="cap-row"><b>' + esc(t.task) + '</b><span>' + (t.order.length ? esc(t.order.join(' then ')) : 'no model available') + '</span></div>';
+    }).join('');
+    var acts = c.actions.map(function (a) {
+      return '<div class="cap-row"><b>' + esc(a.label) + '</b><span>' + esc(a.guard) + ' Limit: ' + esc(a.limits) + '.</span></div>';
+    }).join('');
+    var li = function (a) { return a.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join(''); };
+    return '<div class="cc-card" style="margin-top:12px;"><h4>How this workspace thinks and acts</h4>' +
+      '<div class="cap-grid"><div><h5>Models</h5>' + models + '</div><div><h5>Which model for which job (in order)</h5>' + tasks + '</div>' +
+      '<div><h5>Actions that need your approval</h5>' + acts + '</div>' +
+      '<div><h5>Works offline</h5><ul>' + li(c.offline.works) + '</ul><h5>Needs a connection</h5><ul>' + li(c.offline.needs) + '</ul></div></div></div>';
+  }
+
   async function loadCommandCenter() {
     var body = $('ccBody');
     if (!signedIn()) { body.textContent = 'Your workspace is still loading. Try again in a moment.'; return; }
+    if (typeof offlineMode !== 'undefined' && offlineMode) { body.textContent = 'You are offline. The Command Center needs a connection. Your goals, lessons, cases and ledger can still be read from their own screens.'; return; }
     body.textContent = 'Loading…';
     try {
       var today = new Date().toISOString().slice(0, 10);
@@ -115,6 +134,8 @@
       var ledger = all[0], ints = (all[1] && all[1].data) || [], used = all[2] && all[2].data ? num(all[2].data.count) : 0;
       var emails = all[3] && !all[3].error ? num(all[3].count) : null, mem = all[4] && !all[4].error ? num(all[4].count) : 0;
       var chain = await verifyChain(ledger);
+      var caps = null;
+      try { caps = await callFn('capabilities', null, false, 'GET'); } catch (e2) { caps = null; }
 
       var granted = ledger.filter(function (r) { return r.stage === 'Approval' && r.action === 'granted'; }).length;
       var denied = ledger.filter(function (r) { return r.stage === 'Approval' && r.action === 'denied'; }).length;
@@ -159,6 +180,7 @@
             (domainItems.length ? barRows(domainItems) : '<div class="cc-empty">Nothing yet.</div>') +
           '</div>' +
         '</div>' +
+        capsCard(caps) +
         '<p class="cc-empty" style="margin-top:12px;">' + completed + ' of ' + ints.length + ' intentions completed. Counts cover your account only' + (ints.length >= 300 ? ' (latest 300 intentions)' : '') + '.</p>';
     } catch (e) { body.textContent = 'Could not load: ' + (e && e.message ? e.message : 'unknown error'); }
   }

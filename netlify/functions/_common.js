@@ -110,66 +110,47 @@ async function requireUser(event) {
 }
 
 // ---------- the model ----------
+// Which model answers is decided by the router in _models.js (task based,
+// with fallback). These wrappers keep the safe error behaviour in one place.
 
-const MODEL = 'openai/gpt-oss-120b';
+const router = require('./_models');
 
-async function callModelOnce(prompt, maxTokens, timeoutMs) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
-  try {
-    const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + process.env.GROQ_API_KEY,
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: maxTokens || 900,
-        messages: [
-          { role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: prompt },
-        ],
-      }),
-    });
-    if (!resp.ok) {
-      const text = await resp.text().catch(function () { return ''; });
-      const err = new Error('upstream ' + resp.status + ' ' + text.slice(0, 200));
-      err.upstreamStatus = resp.status;
-      throw err;
-    }
-    const data = await resp.json();
-    const raw = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
-    return raw.replace(/```json|```/g, '').trim();
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-// Calls the model with a timeout, and retries once if the failure was quick
-// and looks temporary (rate limit or provider 5xx). Throws ApiError with a
-// safe message; the raw detail is only logged.
-async function callModel(prompt, maxTokens) {
-  if (!process.env.GROQ_API_KEY) throw new ApiError(503, 'not_configured', 'The reasoning service is not configured yet.');
-  const started = Date.now();
-  let lastErr;
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      return await callModelOnce(prompt, maxTokens, 9000);
-    } catch (err) {
-      lastErr = err;
-      const quickTransient = (err.upstreamStatus === 429 || (err.upstreamStatus >= 500 && err.upstreamStatus <= 599)) && (Date.now() - started) < 3000;
-      log('warn', 'model_attempt_failed', { attempt: attempt, status: err.upstreamStatus || null, aborted: err.name === 'AbortError' });
-      if (!quickTransient) break;
-      await new Promise(function (r) { setTimeout(r, 400); });
-    }
-  }
-  log('error', 'model_failed', { detail: String(lastErr && lastErr.message || lastErr).slice(0, 300) });
-  const timedOut = lastErr && lastErr.name === 'AbortError';
-  throw new ApiError(502, 'reasoning_failed', timedOut
+function modelFailure(err) {
+  if (err && err.code === 'no_model') return new ApiError(503, 'not_configured', 'The reasoning service is not configured yet.');
+  const attempts = (err && err.attempts) || [];
+  log('error', 'model_failed', { attempts: attempts.map(function (a) { return a.id + ':' + (a.failure || 'ok'); }).join(',') });
+  const timedOut = attempts.length && attempts.every(function (a) { return a.failure === 'timeout'; });
+  return new ApiError(502, 'reasoning_failed', timedOut
     ? 'The reasoning service took too long. Please try again.'
     : 'The reasoning service is busy right now. Please try again in a moment.');
+}
+
+function telemetryClient() {
+  try { return process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY ? getSupabaseAdmin() : null; } catch (e) { return null; }
+}
+
+// Text answer. `task` picks the model class (see _models.js TASKS).
+async function callModel(prompt, maxTokens, task) {
+  try {
+    const r = await router.callRouted(prompt, maxTokens, task || 'default', { systemPrompt: SYSTEM_PROMPT, log: log, sb: telemetryClient() });
+    return r.text;
+  } catch (err) { throw modelFailure(err); }
+}
+
+// JSON answer plus the route record. A model that answers with unreadable
+// JSON counts as a failure, so the next model in line gets a chance.
+async function callModelJson(prompt, maxTokens, task) {
+  try {
+    const r = await router.callRouted(prompt, maxTokens, task || 'default', {
+      systemPrompt: SYSTEM_PROMPT, log: log, sb: telemetryClient(),
+      validate: function (text) {
+        const v = parseJsonLoose(text);
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
+        return v;
+      },
+    });
+    return { data: r.value, route: r.route };
+  } catch (err) { throw modelFailure(err); }
 }
 
 // Kept so any older function that imports callClaude keeps working.
@@ -207,6 +188,8 @@ const DAILY_LIMIT = 40; // reasoning calls per user per UTC day
 // If that migration has not been run yet, falls back to the older
 // read then write method so the site keeps working during rollout.
 const IP_DAILY_LIMIT = Number(process.env.HOS_IP_DAILY_LIMIT) || 300; // per network, anonymous workspaces only
+
+function hashIp(ip) { return crypto.createHash('sha256').update(ip + '|' + (process.env.HOS_IP_SALT || 'hos-v1')).digest('hex'); }
 
 function clientIp(event) {
   const h = (event && event.headers) || {};
@@ -300,10 +283,10 @@ function api(handlerFn, opts) {
       if (event.httpMethod !== o.method) return json(405, { error: 'method_not_allowed', requestId: rid });
       if ((event.body || '').length > o.maxBody) return json(413, { error: 'too_large', message: 'That request is too large.', requestId: rid });
 
-      const auth = await requireUser(event);
+      const auth = o.auth === false ? { user: null, supabase: getSupabaseAdmin() } : await requireUser(event);
       if (auth.error) return json(401, { error: auth.error, message: 'Your session ended. Please reload the page.', requestId: rid });
 
-      if (o.rateLimit) {
+      if (o.rateLimit && o.auth !== false) {
         const limit = await checkRateLimit(auth.user, event);
         if (limit.limited) {
           return json(429, { error: 'rate_limited', message: 'Daily limit reached (' + limit.limit + ' reasoning calls per day). Try again tomorrow.', requestId: rid });
@@ -328,7 +311,7 @@ function api(handlerFn, opts) {
 }
 
 module.exports = {
-  getSupabaseAdmin, requireUser, callClaude, callModel, checkRateLimit, getRecentMemory,
+  getSupabaseAdmin, clientIp, hashIp, requireUser, callClaude, callModel, callModelJson, checkRateLimit, getRecentMemory,
   languageInstruction, SUPPORTED_LANGUAGES, parseJsonLoose, parseModelJson, json,
   ApiError, api, log, shortUser, cleanText, boundedJson, fence, DAILY_LIMIT,
 };

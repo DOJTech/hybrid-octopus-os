@@ -1,4 +1,4 @@
-const { api, callModel, parseModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
+const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
 
 exports.handler = api(async function (ctx) {
   const intention = cleanText(ctx.body.intention, 400);
@@ -20,8 +20,10 @@ exports.handler = api(async function (ctx) {
     '"riskLevel": one of "low", "medium", "high" — high only if this is genuinely hard to reverse, touches money, external communication sent on the user\'s behalf, or someone else\'s data,\n' +
     '"requiresExtraConfirm": true or false, true only when riskLevel is "high"}';
 
-  const parsed = parseModelJson(await callModel(prompt, 550));
+  const routed = await callModelJson(prompt, 550, 'consequence');
+  const parsed = routed.data;
   if (['low', 'medium', 'high'].indexOf(parsed.riskLevel) === -1) parsed.riskLevel = 'medium';
   parsed.requiresExtraConfirm = parsed.riskLevel === 'high';
+  parsed.route = routed.route;
   return json(200, parsed);
 });

@@ -48,6 +48,7 @@
         <option value="pt">Portuguese</option>
         <option value="hi">Hindi</option>
       </select>
+      <span class="icon-btn" id="offlinePill" role="status" title="You are working from the copy saved on this device">Offline copy</span>
       <span class="icon-btn integrity" id="integrityBadge" role="button" tabindex="0" title="Ledger integrity. Click to open the permission ledger."><span class="dot"></span><span id="integrityText">Ledger</span></span>
       <button class="icon-btn" id="ccBtn"><span class="dot"></span>Command Center</button>
       <button class="icon-btn" id="casesBtn"><span class="dot"></span>Case files</button>
@@ -145,9 +146,13 @@
       <div class="field list"><label>Alternatives Octopus considered</label><ul id="recoAlternatives"></ul></div>
     </div>
     <div id="recoMemoryNote" style="font-family:'IBM Plex Mono',monospace;font-size:0.72rem;color:var(--ink-faint);margin-top:4px;"></div>
+    <div id="recoContext" class="ctx-box" style="display:none;"></div>
+    <div id="recoRoute" class="route-chip" style="display:none;"></div>
     <div class="btn-row">
       <button class="btn primary" id="toConsequenceBtn">Preview consequences <span>→</span></button>
+      <button class="btn" id="compareBtn" title="See 2 to 4 options side by side, with assumptions and trade offs">Compare options</button>
     </div>
+    <div id="comparePanel" class="cmp" style="display:none;" aria-live="polite"></div>
   </section>
 
   <section class="stage" data-stage="4">
@@ -167,6 +172,7 @@
       <span class="pb-text">Required permission: <b id="cp-permission"></b></span>
     </div>
     <div id="cp-risk-badge" style="margin-top:10px;font-family:'IBM Plex Mono',monospace;font-size:0.72rem;letter-spacing:0.05em;text-transform:uppercase;"></div>
+    <div id="cpRoute" class="route-chip" style="display:none;"></div>
     <div class="btn-row">
       <button class="btn primary" id="toApprovalBtn">Continue to approval <span>→</span></button>
     </div>
@@ -212,6 +218,16 @@
         <textarea id="realEmailBody" rows="4" style="width:100%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;color:var(--ink);font-family:inherit;margin-bottom:10px;"></textarea>
         <button class="btn primary" id="sendRealEmailBtn">Send real email</button>
         <span id="realEmailStatus" style="margin-left:10px;font-size:0.8rem;color:var(--ink-faint);"></span>
+      </div>
+      <div id="sharePanel" style="margin-bottom:16px;padding:14px;border:1px solid var(--line);border-radius:8px;">
+        <div style="font-family:'IBM Plex Mono',monospace;font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-faint);margin-bottom:8px;">Real action: publish a read-only link to this case</div>
+        <p style="color:var(--ink-dim);font-size:0.8rem;line-height:1.55;margin:0 0 10px;">Anyone holding the link can read a frozen summary: your question, the recommendation, risks and the option comparison. Never your goals, lessons or ledger. It expires in 7 days and you can withdraw it at any time under My data. Needs a confirmed email.</p>
+        <button class="btn" id="createShareBtn">Approve and create link</button>
+        <span id="shareStatus" style="margin-left:10px;font-size:0.8rem;color:var(--ink-faint);"></span>
+        <div id="shareResult" style="display:none;margin-top:10px;">
+          <input id="shareUrl" type="text" readonly style="width:70%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--ink);font-family:'IBM Plex Mono',monospace;font-size:0.72rem;margin-right:8px;">
+          <button class="btn ghost" id="copyShareBtn">Copy</button>
+        </div>
       </div>
       <div class="exec-progress"><div class="exec-progress-fill" id="execProgressFill"></div></div>
       <p style="color:var(--ink-faint);font-size:0.74rem;line-height:1.5;margin:0 0 10px;">This is a guided walkthrough of the plan. No outside system is touched, except the real email above if you choose to send one.</p>
@@ -283,14 +299,35 @@
   <div class="modal">
     <div class="modal-head">
       <h3>What Octopus remembers</h3>
-      <p>Every memory shows why it exists and what it's used for. Delete anything, anytime, nothing here is hidden from you.</p>
+      <p>Your goals, projects and approved lessons. Every item shows why it exists and how often it was used. Delete anything, anytime, nothing here is hidden from you.</p>
+      <div class="tabs" role="tablist">
+        <button class="tab on" id="memTabGoals" role="tab" aria-selected="true">Goals and projects</button>
+        <button class="tab" id="memTabLessons" role="tab" aria-selected="false">Approved lessons</button>
+      </div>
     </div>
     <div class="modal-body">
       <div class="mem-toggle-row">
-        <div><div class="mt-label">Memory enabled</div><div class="mt-sub">off means nothing new is remembered this session</div></div>
-        <label class="switch"><input type="checkbox" id="memoryEnabledToggle" checked><span class="slider"></span></label>
+        <div><div class="mt-label">Use my saved context in answers</div><div class="mt-sub">off means goals and lessons are not shown to the model on the next run</div></div>
+        <label class="switch"><input type="checkbox" id="useContextToggle" checked><span class="slider"></span></label>
       </div>
-      <div id="memoryList"></div>
+      <div id="memPaneGoals">
+        <div class="goal-form">
+          <div class="gf-row">
+            <select id="goalKind" aria-label="Type"><option value="goal">Goal</option><option value="project">Project</option><option value="note">Note</option></select>
+            <input id="goalTitle" type="text" maxlength="160" placeholder="Say it once: e.g. Open a second shop in Ikeja by March" aria-label="Title">
+          </div>
+          <textarea id="goalDetails" rows="2" maxlength="1000" placeholder="Optional details Octopus should remember (budget, deadline, people, constraints)" aria-label="Details"></textarea>
+          <div class="gf-row"><button class="btn primary" id="addGoalBtn">Save to memory</button><span id="goalStatus" class="gf-status" role="status"></span></div>
+        </div>
+        <div id="goalList"></div>
+      </div>
+      <div id="memPaneLessons" style="display:none;">
+        <div class="mem-toggle-row">
+          <div><div class="mt-label">Remember new lessons</div><div class="mt-sub">off means nothing new is remembered this session</div></div>
+          <label class="switch"><input type="checkbox" id="memoryEnabledToggle" checked><span class="slider"></span></label>
+        </div>
+        <div id="memoryList"></div>
+      </div>
     </div>
     <div class="modal-foot">
       <button class="btn ghost" id="closeMemoryBtn">Close</button>
@@ -310,6 +347,9 @@
     </div>
     <div class="modal-foot">
       <button class="btn ghost" id="verifyLedgerBtn" style="margin-right:8px;">Verify integrity</button>
+      <button class="btn ghost" id="receiptSaveBtn" style="margin-right:8px;" title="Download a small proof of where your ledger stands right now">Save receipt</button>
+      <button class="btn ghost" id="receiptCheckBtn" style="margin-right:8px;" title="Check today's ledger against a receipt you saved earlier">Check receipt</button>
+      <input type="file" id="receiptFile" accept="application/json,.json" style="display:none">
       <button class="btn ghost" id="exportCsvBtn" style="margin-right:8px;">Export CSV</button>
       <button class="btn ghost" id="exportPdfBtn" style="margin-right:8px;">Export PDF report</button>
       <button class="btn ghost" id="clearLedgerBtn" style="margin-right:auto;">Erase ledger</button>
@@ -398,6 +438,14 @@
         <p style="color:var(--ink-dim);font-size:0.82rem;line-height:1.6;margin:0 0 10px;"><b>Keep this workspace (optional).</b> Right now your work lives in this browser only, so clearing site data would lose it. Add an email to secure it. It is also needed to send real emails and to use Teams. We send one confirmation link and nothing else.</p>
         <input id="keepEmail" type="email" autocomplete="email" placeholder="you@example.com" style="width:60%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 12px;color:var(--ink);font-family:inherit;margin-right:8px;">
         <button class="btn" id="keepEmailBtn">Send confirmation</button>
+      </div>
+      <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft);">
+        <p style="color:var(--ink-dim);font-size:0.82rem;line-height:1.6;margin:0 0 10px;"><b>Links you shared.</b> Each one shows a frozen summary of a case. Withdraw any of them here.</p>
+        <div id="shareList" style="font-size:0.8rem;color:var(--ink-dim);"></div>
+      </div>
+      <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft);">
+        <p style="color:var(--ink-dim);font-size:0.82rem;line-height:1.6;margin:0 0 10px;"><b>Offline copy.</b> To keep working without a connection, this device keeps a copy of your goals, lessons, case files and ledger in this browser. Reading, verifying the ledger and exporting work offline; reasoning, comparing, saving and sending need a connection. Using a shared computer? Remove the copy when you finish.</p>
+        <button class="btn ghost" id="clearOfflineBtn">Remove the offline copy from this device</button>
       </div>
       <div style="margin-top:22px;padding-top:16px;border-top:1px solid var(--line-soft);">
         <p style="color:var(--ink-dim);font-size:0.82rem;line-height:1.6;margin:0 0 10px;">Erase everything: permanently removes your intentions, permission ledger, memory, team membership and this workspace. This cannot be undone. Type <b>DELETE</b> to confirm.</p>

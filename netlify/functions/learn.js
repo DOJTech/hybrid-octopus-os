@@ -1,4 +1,4 @@
-const { api, callModel, parseModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
+const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
 
 exports.handler = api(async function (ctx) {
   const intention = cleanText(ctx.body.intention, 400);
@@ -16,6 +16,7 @@ exports.handler = api(async function (ctx) {
     '{"pattern": one sentence naming what happened that is worth noting,\n' +
     '"proposal": one sentence, specific and actionable, on what should change in future recommendations because of this}';
 
-  const parsed = parseModelJson(await callModel(prompt, 400));
-  return json(200, { pattern: cleanText(parsed.pattern, 500), proposal: cleanText(parsed.proposal, 500) });
+  const routed = await callModelJson(prompt, 400, 'learn');
+  const parsed = routed.data;
+  return json(200, { pattern: cleanText(parsed.pattern, 500), proposal: cleanText(parsed.proposal, 500), route: routed.route });
 });

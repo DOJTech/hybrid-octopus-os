@@ -81,3 +81,16 @@ hybridoctopusos@gmail.com
 ## How identity works now
 
 There is no login. Each browser gets a private anonymous workspace; the database still separates everyone by that identity. People can attach and confirm an email under **My data** to secure the workspace. A confirmed email is required to send real email and to use Teams. Anonymous workspaces with no activity for 90 days can be removed by `hos_purge_stale_anonymous` (schedule it with pg_cron, see the end of `supabase/hardening.sql`).
+
+## v4: memory, model routing, decisions (24 October 2026)
+- **Goals and projects** (`goals` table, run `supabase/hardening.sql` section 8): saved once, retrieved by relevance (`_memory.js`), shown on every answer with the reason each was used, with a per-run switch.
+- **Model router** (`_models.js`): each stage is routed to a fast or deep model, with fallback and a visible route record. Self hosted model via `HOS_COMPAT_BASE_URL`, `HOS_COMPAT_MODEL` (+ `HOS_COMPAT_API_KEY`, `HOS_COMPAT_TIER`, `HOS_COMPAT_LABEL`); `HOS_PREFER_LOCAL=1`, `HOS_MODEL_PRIORITY`, `HOS_BUDGET_MS`.
+- **Compare options** (`compare.js`): assumptions, trade offs, reversibility, confidence capped at 95, never certainty.
+- **Capabilities** (`capabilities.js`): read only description of models, guarded actions and offline behaviour, shown in the Command Center.
+- **Offline**: reading goals, lessons, cases and ledger works from a copy on the device. Reasoning and saving need a connection. On-device model inference is research, not shipped.
+
+## v5: beyond the spec (24 October 2026)
+- **Ledger receipts:** Save receipt (Permission ledger) downloads the newest entry's hash and the entry count. Check receipt later proves nothing before that point was removed or rewritten. The person holds the proof.
+- **Live model health** (`model_stats` table, `hos_model_health`): every attempt is recorded (no text, no identity). A model failing at least half of 4+ attempts in 30 minutes is tried after healthy ones, never removed. The Command Center shows 24 hour health per model.
+- **Second guarded action: share a case** (`share-case.js`, `shared.js`, `share.html`): own approval wording recorded in the ledger, one approval one link, verified email required, 5 active links, frozen summary only, expires in 7 days, revocable, secret only in the URL fragment and stored as a hash, public reads rate limited, all misses look identical. Needs `hardening.sql` section 9.
+- **Model evaluation:** `npm run eval` (or `node scripts/eval-models.js --min-valid 0.9 --json report.json`) scores every configured model on JSON validity and latency over 12 prompts. Run it with real keys before trusting a fast model for structured stages.

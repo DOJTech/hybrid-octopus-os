@@ -1,4 +1,4 @@
-const { api, callModel, parseModelJson, languageInstruction, cleanText, fence, json } = require('./_common');
+const { api, callModelJson, languageInstruction, cleanText, fence, json } = require('./_common');
 
 const KNOWN_DOMAINS = ['business', 'research', 'product', 'career', 'data', 'general'];
 const KNOWN_CAPS = ['reasoning', 'research', 'webIntelligence', 'analysis', 'creation', 'automation', 'planning', 'verification'];
@@ -24,11 +24,13 @@ exports.handler = api(async function (ctx) {
     '"actionType": "email" only if the intention is specifically and literally about sending an email to someone, otherwise "other"}\n\n' +
     'Ground everything in the specific wording of the intention. Do not pad with generic filler.';
 
-  const parsed = parseModelJson(await callModel(prompt, 1050));
+  const routed = await callModelJson(prompt, 1050, 'understand');
+  const parsed = routed.data;
   if (KNOWN_DOMAINS.indexOf(parsed.domain) === -1) parsed.domain = 'general';
   parsed.capabilities = (Array.isArray(parsed.capabilities) ? parsed.capabilities : []).filter(function (c) { return KNOWN_CAPS.indexOf(c) !== -1; });
   if (!parsed.capabilities.length) parsed.capabilities = ['reasoning', 'analysis'];
   if (parsed.actionType !== 'email') parsed.actionType = 'other';
   ['constraints', 'risks'].forEach(function (k) { if (!Array.isArray(parsed[k])) parsed[k] = []; });
+  parsed.route = routed.route;
   return json(200, parsed);
 });

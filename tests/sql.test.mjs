@@ -137,5 +137,74 @@ ok('purge removed exactly the one abandoned anonymous workspace', Number(purged)
 ok('purge kept active and brand new anonymous workspaces', left.includes(ACTIVE) && left.includes(NEWANON));
 ok('purge never touched real accounts', (await db.query(`select count(*)::int n from auth.users where not is_anonymous`)).rows[0].n===3);
 ok('purge removed the abandoned workspace rows', (await db.query(`select count(*)::int n from intentions where user_id='${OLD}'`)).rows[0].n===0);
+// --- goals and projects (persistent context)
+await as(A,'a@x.com', async()=>{
+  ok('A creates a goal', (await tryq(`insert into goals(title,details,kind) values('Launch the MVP','by December','project')`)).ok);
+  ok('title too long rejected', !(await tryq(`insert into goals(title) values(repeat('x',161))`)).ok);
+  ok('empty title rejected', !(await tryq(`insert into goals(title) values('')`)).ok);
+  ok('bad kind rejected', !(await tryq(`insert into goals(title,kind) values('x','hack')`)).ok);
+  ok('A cannot create a goal for B', !(await tryq(`insert into goals(user_id,title) values('${B}','sneaky')`)).ok);
+  ok('A sees own goal', (await tryq(`select * from goals`)).rows.length===1);
+});
+await as(B,'b@x.com', async()=>{
+  ok('B cannot see A goals', (await tryq(`select * from goals`)).rows.length===0);
+  const upd=await tryq(`update goals set title='hijack' returning *`); ok('B cannot update A goals', upd.ok && upd.rows.length===0);
+  const del=await tryq(`delete from goals returning *`); ok('B cannot delete A goals', del.ok && del.rows.length===0);
+});
+await as(C,'c@x.com', async()=>{
+  const fill=await tryq(`insert into goals(title) select 'g'||i from generate_series(1,100) i`); ok('100 goals allowed', fill.ok);
+  ok('101st goal blocked', !(await tryq(`insert into goals(title) values('one too many')`)).ok);
+});
+await as(A,'a@x.com', async()=>{
+  const u=await tryq(`update goals set status='done' where title='Launch the MVP' returning updated_at,status`); ok('A can mark own goal done', u.ok && u.rows[0].status==='done');
+});
+
+const STALE='99999999-0000-0000-0000-000000000009';
+await db.exec(`insert into auth.users(id,email,is_anonymous,created_at) values ('${STALE}',null,true,now()-interval '300 days')`);
+await db.exec(`insert into goals(user_id,title) values ('${STALE}','abandoned goal')`);
+await db.exec('set role service_role;'); const purged2=(await db.query(`select hos_purge_stale_anonymous(30) as n`)).rows[0].n; await db.exec('reset role;');
+ok('purge also removes goals of abandoned workspaces', Number(purged2)>=1 && (await db.query(`select count(*)::int n from goals where user_id='${STALE}'`)).rows[0].n===0);
+
+// --- model health and shared case links (section 9)
+const I1='dddddddd-0000-0000-0000-0000000000d1';
+await db.exec(`insert into intentions(id,user_id,intention) values ('${I1}','${A}','x')`);
+await db.exec(`insert into model_stats(model_id,task,ok,failure,ms) values ('m1','t',true,null,200),('m1','t',false,'timeout',0),('m2','t',true,null,100),('m1','t',true,null,400)`);
+await db.exec(`insert into model_stats(model_id,task,ok,ms,created_at) values ('old','t',true,1,now()-interval '3 hours')`);
+await as(A,'a@x.com', async()=>{
+  ok('clients cannot read model_stats', !(await tryq(`select * from model_stats`)).ok || (await tryq(`select * from model_stats`)).rows.length===0);
+  ok('clients cannot write model_stats', !(await tryq(`insert into model_stats(model_id,task,ok) values('x','t',true)`)).ok);
+  ok('clients cannot call hos_model_health', !(await tryq(`select * from hos_model_health(30)`)).ok);
+  ok('clients cannot call hos_share_view', !(await tryq(`select * from hos_share_view('x')`)).ok);
+});
+await db.exec('set role service_role;');
+const h = (await db.query(`select * from hos_model_health(30) order by model_id`)).rows;
+ok('health: aggregates attempts, failures and average ms of successes', h.length===2 && h[0].model_id==='m1' && h[0].attempts===3 && h[0].failures===1 && h[0].avg_ms===300 && h[1].attempts===1);
+ok('health: window excludes older rows', !(h.some(x=>x.model_id==='old')));
+const h2 = (await db.query(`select * from hos_model_health(1000000)`)).rows; ok('health: window is capped, still works', h2.length>=2);
+await db.exec('reset role;');
+await as(A,'a@x.com', async()=>{
+  ok('A cannot insert a share directly', !(await tryq(`insert into case_shares(user_id,intention_id,approval_id,token_hash,title,snapshot,expires_at) values('${A}','${I1}',gen_random_uuid(),'h1','t','{}',now()+interval '1 day')`)).ok);
+});
+await db.exec(`insert into case_shares(user_id,intention_id,approval_id,token_hash,title,snapshot,expires_at) values ('${A}','${I1}','eeeeeeee-0000-0000-0000-000000000001','tokhash','Title','{"a":1}',now()+interval '1 day')`);
+await as(A,'a@x.com', async()=>{ ok('owner sees own shares', (await tryq(`select * from case_shares`)).rows.length>=1); });
+await as(B,'b@x.com', async()=>{ ok('B cannot see A shares', (await tryq(`select * from case_shares`)).rows.length===0);
+  const u=await tryq(`update case_shares set revoked_at=now() returning *`); ok('B cannot revoke A share', u.ok && u.rows.length===0);
+  const d=await tryq(`delete from case_shares returning *`); ok('B cannot delete A share', d.ok && d.rows.length===0); });
+await db.exec('set role service_role;');
+const v1=(await db.query(`select * from hos_share_view('tokhash')`)).rows; ok('view returns the frozen snapshot and counts the view', v1.length===1 && v1[0].title==='Title' && (await db.query(`select views from case_shares where token_hash='tokhash'`)).rows[0].views===1);
+ok('wrong token returns nothing', (await db.query(`select * from hos_share_view('nope')`)).rows.length===0);
+await db.exec(`update case_shares set expires_at=now()-interval '1 second' where token_hash='tokhash'`);
+ok('expired link returns nothing', (await db.query(`select * from hos_share_view('tokhash')`)).rows.length===0);
+await db.exec(`update case_shares set expires_at=now()+interval '1 day', revoked_at=now() where token_hash='tokhash'`);
+ok('revoked link returns nothing', (await db.query(`select * from hos_share_view('tokhash')`)).rows.length===0);
+const dupShare=await tryq(`insert into case_shares(user_id,intention_id,approval_id,token_hash,title,snapshot,expires_at) values('${A}','${I1}','eeeeeeee-0000-0000-0000-000000000001','other','t','{}',now()+interval '1 day')`);
+ok('one approval cannot create two links (unique approval_id)', !dupShare.ok);
+await db.exec('reset role;');
+const STALE2='88888888-0000-0000-0000-000000000008';
+await db.exec(`insert into auth.users(id,email,is_anonymous,created_at) values ('${STALE2}',null,true,now()-interval '300 days')`);
+await db.exec(`insert into case_shares(user_id,intention_id,approval_id,token_hash,title,snapshot,expires_at) values ('${STALE2}','${I1}',gen_random_uuid(),'stalehash','t','{}',now()+interval '1 day')`);
+await db.exec('set role service_role;'); await db.query(`select hos_purge_stale_anonymous(30)`); await db.exec('reset role;');
+ok('purge removes shares of abandoned workspaces', (await db.query(`select count(*)::int n from case_shares where user_id='${STALE2}'`)).rows[0].n===0);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

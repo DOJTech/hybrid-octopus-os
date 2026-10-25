@@ -7,7 +7,8 @@
     "@supabase/supabase-js": "^2.45.4"
   },
   "scripts": {
-    "test": "node --test tests/backend.test.js",
+    "test": "node --test tests/backend.test.js tests/v5.test.js",
+    "eval": "node scripts/eval-models.js",
     "test:sql": "node tests/sql.test.mjs"
   },
   "devDependencies": {

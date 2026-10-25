@@ -27,6 +27,8 @@ exports.handler = api(async function (ctx) {
       intentions: await must(sb.from('intentions').select('*').eq('user_id', id).order('created_at'), 'export_intentions'),
       permissionLedger: await must(sb.from('permission_ledger').select('*').eq('user_id', id).order('created_at'), 'export_ledger'),
       memory: await must(sb.from('memory_items').select('*').eq('user_id', id).order('created_at'), 'export_memory'),
+      goals: await must(sb.from('goals').select('*').eq('user_id', id).order('created_at'), 'export_goals').catch(function () { return []; }),
+      sharedLinks: await must(sb.from('case_shares').select('id, intention_id, title, created_at, expires_at, revoked_at, views').eq('user_id', id).order('created_at'), 'export_shares').catch(function () { return []; }),
       teamMemberships: await must(sb.from('team_members').select('*').eq('user_id', id), 'export_team_members'),
       teamsOwned: await must(sb.from('teams').select('*').eq('owner_id', id), 'export_teams'),
       emailsSent: await must(sb.from('email_dispatches').select('recipient, subject, status, created_at').eq('user_id', id).order('created_at'), 'export_emails').catch(function () { return []; }),
@@ -47,9 +49,11 @@ exports.handler = api(async function (ctx) {
     }
     await must(sb.from('team_members').delete().eq('user_id', id), 'delete_memberships');
     if (email) await must(sb.from('team_members').delete().eq('email', email.toLowerCase()), 'delete_invites');
+    await must(sb.from('case_shares').delete().eq('user_id', id), 'delete_shares').catch(function () { return null; });
     await must(sb.from('email_dispatches').delete().eq('user_id', id), 'delete_dispatches').catch(function () { return null; });
     await must(sb.from('permission_ledger').delete().eq('user_id', id), 'delete_ledger');
     await must(sb.from('memory_items').delete().eq('user_id', id), 'delete_memory');
+    await must(sb.from('goals').delete().eq('user_id', id), 'delete_goals').catch(function () { return null; });
     await must(sb.from('intentions').delete().eq('user_id', id), 'delete_intentions');
     await must(sb.from('api_usage').delete().eq('user_id', id), 'delete_usage');
     const del = await sb.auth.admin.deleteUser(id);
