@@ -206,5 +206,14 @@ await db.exec(`insert into case_shares(user_id,intention_id,approval_id,token_ha
 await db.exec('set role service_role;'); await db.query(`select hos_purge_stale_anonymous(30)`); await db.exec('reset role;');
 ok('purge removes shares of abandoned workspaces', (await db.query(`select count(*)::int n from case_shares where user_id='${STALE2}'`)).rows[0].n===0);
 
+
+// --- public metrics (section 10)
+await as(A,'a@x.com', async()=>{ ok('clients cannot call hos_public_metrics', !(await tryq(`select hos_public_metrics()`)).ok); });
+await db.exec('set role service_role;');
+const pm=(await db.query(`select hos_public_metrics() m`)).rows[0].m;
+ok('metrics: returns counts, numbers only', typeof pm.workspaces==='number' && pm.workspaces>=1 && typeof pm.intentions==='number' && typeof pm.ledger_entries==='number');
+ok('metrics: contains no ids, emails or text', !/@|[0-9a-f]{8}-[0-9a-f]{4}-/.test(JSON.stringify(Object.assign({},pm,{first_activity:null}))));
+await db.exec('reset role;');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

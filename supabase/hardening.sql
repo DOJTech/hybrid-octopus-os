@@ -346,3 +346,33 @@ begin
 end $$;
 revoke all on function public.hos_share_view(text) from public, anon, authenticated;
 grant execute on function public.hos_share_view(text) to service_role;
+
+-- 10. Public proof metrics: aggregate counts only, no personal data.
+create or replace function public.hos_public_metrics()
+returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare r jsonb;
+begin
+  select jsonb_build_object(
+    'workspaces',            (select count(*) from auth.users),
+    'workspaces_anonymous',  (select count(*) from auth.users where coalesce(is_anonymous,false)),
+    'workspaces_verified',   (select count(*) from auth.users where email is not null),
+    'active_7d',             (select count(distinct user_id) from public.api_usage where day >= current_date - 6),
+    'active_today',          (select count(distinct user_id) from public.api_usage where day = current_date),
+    'reasoning_calls_total', (select coalesce(sum(count),0) from public.api_usage),
+    'reasoning_calls_7d',    (select coalesce(sum(count),0) from public.api_usage where day >= current_date - 6),
+    'intentions',            (select count(*) from public.intentions),
+    'intentions_completed',  (select count(*) from public.intentions where status = 'completed'),
+    'ledger_entries',        (select count(*) from public.permission_ledger),
+    'approvals_granted',     (select count(*) from public.permission_ledger where action = 'granted' and stage = 'Approval'),
+    'denials',               (select count(*) from public.permission_ledger where action = 'denied'),
+    'goals_saved',           (select count(*) from public.goals),
+    'lessons_saved',         (select count(*) from public.memory_items),
+    'emails_sent',           (select count(*) from public.email_dispatches),
+    'links_shared',          (select count(*) from public.case_shares),
+    'first_activity',        (select min(created_at) from public.intentions)
+  ) into r;
+  return r;
+end $$;
+revoke all on function public.hos_public_metrics() from public, anon, authenticated;
+grant execute on function public.hos_public_metrics() to service_role;

@@ -74,3 +74,6 @@ Added goals memory, relevance retrieval, model router with fallback, option comp
 
 ## Update 24 October 2026: v5
 Added ledger receipts, model health with adaptive ordering, share-a-case (second guarded action), and an evaluation script. Tests: 36 backend, 73 SQL, 22 browser checks for the new screens plus earlier suites. Share links are the first feature that publishes content on our domain; mitigations: verified email, own approval, 5 link cap, frozen allow-listed fields, 7 day expiry, revoke, noindex, no-referrer, hash-only storage. Residual risk: anyone with a link can forward it until it expires or is revoked; a verified user could publish misleading text under our domain (their own question and model output). Not run against live services. The evaluation script has never been run with real keys.
+
+## Update 7 November 2026: v6
+Added the public proof page and the operator self-check. Tests: 39 backend, 76 SQL, 8 browser checks for the proof page, plus earlier suites. The proof endpoint is public by design and returns counts only; it is rate limited and cached. It deliberately reports a broken ledger rather than hiding it. diagnose is invisible without a secret token and returns yes/no only. Not run live.

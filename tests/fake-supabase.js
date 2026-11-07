@@ -65,6 +65,10 @@ function makeFake(seed) {
         t[k] = (t[k] || 0) + 1;
         return Promise.resolve({ data: [{ allowed: true, used: t[k] }], error: null });
       }
+      if (name === 'hos_public_metrics') {
+        const T = tables;
+        return Promise.resolve({ data: { workspaces: 3, workspaces_anonymous: 2, workspaces_verified: 1, active_7d: 2, active_today: 1, reasoning_calls_total: 10, reasoning_calls_7d: 8, intentions: (T.intentions || []).length, intentions_completed: 0, ledger_entries: (T.permission_ledger || []).length, approvals_granted: 1, denials: 0, goals_saved: (T.goals || []).length, lessons_saved: 0, emails_sent: 0, links_shared: 0, first_activity: '2026-10-01T00:00:00Z' }, error: null });
+      }
       if (name === 'hos_model_health') {
         const agg = {};
         (tables.model_stats || []).forEach(function (r) { const a = agg[r.model_id] = agg[r.model_id] || { model_id: r.model_id, attempts: 0, failures: 0, ms: 0, okc: 0 }; a.attempts++; if (!r.ok) a.failures++; else { a.ms += r.ms; a.okc++; } });

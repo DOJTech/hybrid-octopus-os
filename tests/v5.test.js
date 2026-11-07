@@ -220,3 +220,48 @@ test('eval script: refuses to run with no model configured', async function () {
   await assert.rejects(ev.runEval({}), /No model is configured/);
   process.env.GROQ_API_KEY = keep;
 });
+
+// ---------- proof metrics and diagnose ----------
+const { hashRow } = require(F + '/_ledger');
+function chain(uid, n) {
+  const rows = []; let prev = 'genesis';
+  for (let i = 0; i < n; i++) {
+    const r = { user_id: uid, intention_id: null, action: 'granted', stage: 'Approval', permission: 'p' + i, created_at: new Date(Date.UTC(2026, 9, 1, 10, i)).toISOString(), prev_hash: prev };
+    r.hash = hashRow(r); prev = r.hash; rows.push(r);
+  }
+  return rows;
+}
+test('metrics: public, aggregate only, ledger intact', async function () {
+  seed(function (t) { t.permission_ledger = chain('u1', 4).concat(chain('u2', 3)); });
+  delete require.cache[require.resolve(F + '/metrics')];
+  const h = require(F + '/metrics').handler;
+  const r = await get(h, {});
+  assert.equal(r.status, 200);
+  assert.equal(r.body.database, true); assert.equal(r.body.counts.workspaces, 3);
+  assert.equal(r.body.ledger.entriesChecked, 7); assert.equal(r.body.ledger.chains, 2); assert.equal(r.body.ledger.intact, true);
+  const dump = JSON.stringify(r.body);
+  ['u1', 'u2', 'permission', 'p0', 'gk', 'SUPABASE'].forEach(function (x) { assert.ok(!dump.includes(x), 'leaked ' + x); });
+  assert.equal(r.headers['Cache-Control'], 'no-store');
+});
+test('metrics: detects an edited entry and a deleted middle entry', function () {
+  const { checkChains } = require(F + '/metrics');
+  const ok = chain('u1', 5); assert.equal(checkChains(ok).intact, true);
+  const edited = chain('u1', 5); edited[2].permission = 'changed'; const e = checkChains(edited);
+  assert.equal(e.intact, false); assert.ok(e.hashMismatches >= 1);
+  const gone = chain('u1', 5); gone.splice(2, 1); const g = checkChains(gone);
+  assert.equal(g.intact, false); assert.ok(g.brokenLinks >= 1);
+});
+test('diagnose: invisible without the admin token; tells the operator what is missing with it', async function () {
+  seed();
+  delete require.cache[require.resolve(F + '/diagnose')];
+  const h = require(F + '/diagnose').handler;
+  const call = function (tok) { return h({ httpMethod: 'GET', headers: tok ? { 'x-admin-token': tok } : {}, queryStringParameters: {} }).then(function (r) { return { status: r.statusCode, body: JSON.parse(r.body) }; }); };
+  delete process.env.HOS_ADMIN_TOKEN;
+  assert.equal((await call('anything')).status, 404);
+  process.env.HOS_ADMIN_TOKEN = 'a-long-secret-token-1234';
+  assert.equal((await call()).status, 404); assert.equal((await call('wrong-token-wrong-tok')).status, 404);
+  const r = await call('a-long-secret-token-1234');
+  assert.equal(r.status, 200); assert.ok(Array.isArray(r.body.tables) && Array.isArray(r.body.functions));
+  assert.ok(!JSON.stringify(r.body).includes('a-long-secret-token-1234') && !JSON.stringify(r.body).includes('"gk"'));
+  delete process.env.HOS_ADMIN_TOKEN;
+});
