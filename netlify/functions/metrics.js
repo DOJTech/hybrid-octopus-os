@@ -16,7 +16,11 @@ const PER_IP_PER_DAY = Number(process.env.HOS_METRICS_PER_IP) || 2000;
 // one before it. Any edited field or removed middle entry shows up.
 function checkChains(rows) {
   const by = {};
-  rows.forEach(function (r) { (by[r.user_id] = by[r.user_id] || []).push(r); });
+  rows.forEach(function (r0) {
+    // The database returns timestamps like 2026-11-21T18:00:00.123+00:00; the hash was made over the
+    // JavaScript ISO form (…123Z). Normalise so the same moment hashes the same way.
+    const r = Object.assign({}, r0, { created_at: new Date(r0.created_at).toISOString() });
+    (by[r.user_id] = by[r.user_id] || []).push(r); });
   let entries = 0, badHash = 0, badLink = 0, chains = 0;
   Object.keys(by).forEach(function (u) {
     const list = by[u].sort(function (a, b) { return a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0; });

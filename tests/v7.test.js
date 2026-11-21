@@ -217,3 +217,18 @@ test('report: is built only from server-written rows and says what is not done',
   assert.equal((await post(report, { intentionId: INT }, 'anon')).status, 403);
   assert.equal((await post(report, { intentionId: 'bad' })).status, 400);
 });
+
+// ---------- public proof: ledger check must read database timestamps correctly
+test('proof: chain check passes when the database returns +00:00 timestamps, and still catches tampering', function () {
+  const { hashRow } = require(F + '/_ledger'); const { checkChains } = require(F + '/metrics');
+  let prev = 'genesis'; const rows = [];
+  for (let i = 0; i < 4; i++) {
+    const r = { user_id: 'u1', intention_id: null, action: 'granted', stage: 'Approval', permission: 'p' + i, created_at: new Date(Date.UTC(2026, 10, 21, 10, 0, i, 5 * i)).toISOString(), prev_hash: prev };
+    r.hash = hashRow(r); prev = r.hash; rows.push(r);
+  }
+  const dbShape = rows.map(function (r) { return Object.assign({}, r, { created_at: r.created_at.replace('Z', '+00:00') }); }).reverse();
+  const ok = checkChains(dbShape);
+  assert.equal(ok.intact, true, JSON.stringify(ok));
+  dbShape[1].permission = 'edited';
+  assert.equal(checkChains(dbShape).intact, false);
+});
