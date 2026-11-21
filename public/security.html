@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy and security · Hybrid Octopus OS</title>
+<meta name="description" content="What data Hybrid Octopus OS collects, why, where it is stored, how it is protected, who can see it, and how you remove it.">
+<meta name="theme-color" content="#050810">
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pages.css"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head><body><div class="bg-field"></div>
+<main class="pg">
+<div class="pg-top"><a href="/"><b>◉ Hybrid Octopus OS</b> — open the app</a>
+<div class="links"><a href="investors.html">Investors</a><a href="architecture.html">Architecture</a><a href="security.html">Privacy and security</a><a href="team.html">Team</a><a href="proof.html">Live proof</a></div></div>
+
+<div class="kick">Privacy and Security Center</div>
+<h1>What we collect, and how it is protected</h1>
+<p class="lede">This page describes how the system is actually built. We make no absolute-security claims: no system is immune to attack, and nothing here is a promise beyond the architecture described.</p>
+
+<h2>Your data, plainly</h2>
+<div class="tw"><table class="t"><thead><tr><th>Data</th><th>Why</th><th>Where</th><th>Who can access</th><th>Retention and removal</th></tr></thead><tbody>
+<tr><td>What you type as an intention and the answers at each stage</td><td>To run the stages and show your case files</td><td>Supabase Postgres (database), per-user rows</td><td>You; teammates only if you run the case as a team. Row-level security enforces this in the database.</td><td>Until you delete. Erase everything under My data.</td></tr>
+<tr><td>Goals, notes, preferences, decisions, lessons</td><td>Your saved context, used only when relevant</td><td>Same</td><td>You</td><td>Edit, export or delete any item; switch it off per run.</td></tr>
+<tr><td>Permission ledger</td><td>Proof of what you approved</td><td>Same, written only by server functions</td><td>You</td><td>Hash-chained. Erased with your account.</td></tr>
+<tr><td>Server events, tool runs</td><td>Run report</td><td>Same; users read, only the server writes</td><td>You</td><td>Erased with your account.</td></tr>
+<tr><td>Email address (optional)</td><td>Needed to send email, share links and use teams</td><td>Supabase Auth</td><td>You and the service</td><td>Removed on account erase.</td></tr>
+<tr><td>Network address</td><td>Abuse limits</td><td>Stored only as a salted hash</td><td>Server</td><td>Rows older than 7 days are purged.</td></tr>
+<tr><td>Model call telemetry</td><td>Model health</td><td>Model name, task, success, duration. No prompts, no user id.</td><td>Server</td><td>Aggregate only.</td></tr>
+</tbody></table></div>
+
+<h2>Which outside services receive information</h2>
+<ul>
+<li><b>AI model provider (Groq, open-weight models):</b> receives the text of your intention and the stage content needed for that call, plus any saved context you allowed. Switch context off in Memory.</li>
+<li><b>Supabase:</b> hosts the database and sign-in.</li>
+<li><b>Netlify:</b> hosts the site and server functions.</li>
+<li><b>Resend:</b> receives the recipient, subject and message only when you approve an email.</li>
+<li><b>Web pages you supply:</b> contacted only when you approve a research read. The server fetches just those addresses.</li>
+</ul>
+
+<h2>Controls that exist in the code</h2>
+<div class="cards">
+<div class="card"><h3>Row-level security</h3><p>Every table limits each person to their own rows in the database itself, not only in the app.</p></div>
+<div class="card"><h3>Server-only ledger</h3><p>The browser cannot write permission, event or tool-run records. A SHA-256 hash chain makes edits detectable.</p></div>
+<div class="card"><h3>One permission verifier</h3><p>Approvals are scoped, expire in 30 minutes, work once, and stop working when revoked.</p></div>
+<div class="card"><h3>Safe web reading</h3><p>https only, no private or internal addresses, no redirects into them, pinned connection, size and time limits.</p></div>
+<div class="card"><h3>Prompt-injection fencing</h3><p>User text and fetched pages are marked as data, never instructions. Real actions need your approval regardless of what a page says.</p></div>
+<div class="card"><h3>Limits and safe errors</h3><p>Rate limits per person and network, request size caps, no raw error text sent to the browser.</p></div>
+<div class="card"><h3>Browser hardening</h3><p>Content Security Policy (scripts from this site only), HSTS, no framing, strict referrer policy.</p></div>
+<div class="card"><h3>Automated checks</h3><p>Backend, database-policy and browser tests, plus a security script and dependency audit run on every change.</p></div>
+</div>
+
+<h2>How to revoke or delete</h2>
+<ul>
+<li>Revoke a live approval: Trust Kernel, then Revoke.</li>
+<li>Withdraw a shared link: My data, Links you shared.</li>
+<li>Correct, export or delete memory: Memory.</li>
+<li>Download everything, or erase your workspace permanently: My data.</li>
+</ul>
+
+<div class="honest"><b>Limits you should know.</b>
+<ul><li>No independent penetration test has been done yet.</li>
+<li>Anonymous workspaces tie to one browser; clearing site data loses access unless you add an email.</li>
+<li>Text sent to an AI provider leaves our systems for that provider. Do not enter secrets or regulated data.</li>
+<li>Earlier function files written by the founder have not been audited to this standard.</li></ul></div>
+
+<h2>Report a vulnerability</h2>
+<p>Email <a href="mailto:hybridoctopusos@gmail.com?subject=Security%20report">hybridoctopusos@gmail.com</a>. See <a href=".well-known/security.txt">security.txt</a>. We will acknowledge good-faith reports; we do not currently run a paid bounty.</p>
+
+<p style="margin-top:40px;font-size:.76rem;color:var(--ink-faint)">Founder - Anurag Yadav · Partner and Builder - Dolapo Oyatomi · <a href="privacy.html" style="color:inherit">Privacy policy</a> · <a href="terms.html" style="color:inherit">Terms</a></p>
+</main></body></html>

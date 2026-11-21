@@ -1,4 +1,6 @@
 const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
+const { recordEvent } = require('./_events');
+const { UUID_RE } = require('./_ledger');
 
 // Generates a live, non templated plan of concrete steps for the approved
 // recommendation. This function does NOT itself touch any outside system.
@@ -27,5 +29,6 @@ exports.handler = api(async function (ctx) {
     .map(function (s) { return cleanText(s, 300); })
     .slice(0, 6);
   if (!steps.length) return json(502, { error: 'reasoning_failed', message: 'The reasoning service returned no steps. Please retry.' });
+  await recordEvent(ctx.supabase, ctx.user.id, UUID_RE.test(String(ctx.body.intentionId || '')) ? ctx.body.intentionId : null, 'execute', true, { model: (routed.route && routed.route.model && routed.route.model.id) || '' });
   return json(200, { steps: steps, route: routed.route });
 });

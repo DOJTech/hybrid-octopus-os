@@ -1,67 +1,30 @@
-const { adminClient, getUser, json, safe } = require('./_lib');
+const { api, json, ApiError } = require('./_common');
+const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
+const { activeApprovals, revokedTag, isRevoked, SCOPES } = require('./_permissions');
+const { recordEvent } = require('./_events');
 
-const ACTION_TYPES = [
-  'refund_or_payment',
-  'send_communication',
-  'delete_data',
-  'book_or_schedule',
-  'general_action',
-];
-
-exports.handler = safe(async (event) => {
-  if (event.httpMethod === 'OPTIONS') return json(200, {});
-
-  let supabase;
-  try {
-    supabase = adminClient();
-  } catch (e) {
-    return json(500, { error: e.message });
+// Trust Kernel controls.
+//   {action:"list", intentionId}              -> every approval on a case with its live status
+//   {action:"revoke", intentionId, approvalId} -> writes a "revoked" entry into the tamper-evident ledger
+// A revoked approval is refused by the central verifier from that moment on.
+exports.handler = api(async function (ctx) {
+  const sb = ctx.supabase, uid = ctx.user.id, b = ctx.body;
+  if (!UUID_RE.test(String(b.intentionId || ''))) throw new ApiError(400, 'bad_intention', 'That item could not be found.');
+  const auth = await authorizeIntention(sb, uid, b.intentionId);
+  if (auth.intention.user_id !== uid) throw new ApiError(403, 'not_authorized', 'Only the person who created a case can manage its permissions.');
+  if (b.action === 'list') {
+    return json(200, { approvals: await activeApprovals(sb, uid, b.intentionId), scopes: Object.keys(SCOPES).map(function (k) { return { id: k, label: SCOPES[k].label, risk: SCOPES[k].risk }; }) });
   }
-
-  if (event.httpMethod === 'GET') {
-    const { data, error } = await supabase.from('permissions').select('*');
-    if (error) return json(500, { error: error.message });
-    const byType = {};
-    for (const t of ACTION_TYPES) byType[t] = null;
-    for (const row of data) byType[row.action_type] = row;
-    return json(200, { permissions: byType });
+  if (b.action === 'revoke') {
+    if (!UUID_RE.test(String(b.approvalId || ''))) throw new ApiError(400, 'bad_approval', 'That approval could not be found.');
+    const all = await activeApprovals(sb, uid, b.intentionId);
+    const target = all.filter(function (a) { return a.id === b.approvalId; })[0];
+    if (!target) throw new ApiError(404, 'not_found', 'That approval could not be found on this case.');
+    if (await isRevoked(sb, uid, b.intentionId, b.approvalId)) return json(200, { revoked: true, already: true });
+    const e = await appendLedger(sb, uid, { intentionId: b.intentionId, teamId: auth.teamId, action: 'revoked', stage: 'Approval',
+      permission: 'Revoked: ' + target.label + ' ' + revokedTag(b.approvalId) });
+    await recordEvent(sb, uid, b.intentionId, 'permission', true, { step: 'revoked', scope: target.scope });
+    return json(200, { revoked: true, ledgerHash: e.hash });
   }
-
-  if (event.httpMethod === 'POST') {
-    const user = await getUser(event);
-    if (!user) return json(401, { error: 'Sign in required to grant or revoke a permission.' });
-
-    let body;
-    try {
-      body = JSON.parse(event.body || '{}');
-    } catch (e) {
-      return json(400, { error: 'Invalid request body' });
-    }
-    const { actionType, granted } = body;
-    if (!ACTION_TYPES.includes(actionType)) return json(400, { error: 'Unknown action type' });
-    if (typeof granted !== 'boolean') return json(400, { error: 'granted must be true or false' });
-
-    const { data, error } = await supabase
-      .from('permissions')
-      .upsert({
-        action_type: actionType,
-        granted,
-        granted_by: user.email,
-        granted_at: new Date().toISOString(),
-      })
-      .select()
-      .single();
-    if (error) return json(500, { error: error.message });
-
-    await supabase.from('audit_events').insert({
-      kind: 'permission_change',
-      decision: granted ? 'GRANTED' : 'REVOKED',
-      action_type: actionType,
-      actor: user.email,
-    });
-
-    return json(200, { permission: data });
-  }
-
-  return json(405, { error: 'Method not allowed' });
-});
+  throw new ApiError(400, 'bad_action', 'Unknown action.');
+}, { rateLimit: false, maxBody: 600 });

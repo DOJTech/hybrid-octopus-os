@@ -77,3 +77,6 @@ Added ledger receipts, model health with adaptive ordering, share-a-case (second
 
 ## Update 7 November 2026: v6
 Added the public proof page and the operator self-check. Tests: 39 backend, 76 SQL, 8 browser checks for the proof page, plus earlier suites. The proof endpoint is public by design and returns counts only; it is rate limited and cached. It deliberately reports a broken ledger rather than hiding it. diagnose is invisible without a secret token and returns yes/no only. Not run live.
+
+## v7 addendum
+Added a central permission verifier (approvals can no longer be spent on a different kind of action or after revocation), a network-safe page reader, server-written events, and automated security gates. Tests: 54 backend, 84 database-policy, 15 static security checks, 55 browser checks. All run against simulated services; nothing was run against live Groq, Supabase or Resend. Not done: independent penetration test; audit of the founder's earlier function files; model-output quality evaluation with real keys.

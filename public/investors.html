@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Investors · Hybrid Octopus OS</title>
+<meta name="description" content="The case for Hybrid Octopus OS: what exists today, what is proven, what is not.">
+<meta name="theme-color" content="#050810">
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pages.css"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head><body><div class="bg-field"></div>
+<main class="pg">
+<div class="pg-top"><a href="/"><b>◉ Hybrid Octopus OS</b> — open the app</a>
+<div class="links"><a href="investors.html">Investors</a><a href="architecture.html">Architecture</a><a href="security.html">Privacy and security</a><a href="team.html">Team</a><a href="proof.html">Live proof</a></div></div>
+
+<div class="kick">For investors</div>
+<h1>The human-controlled intelligence layer</h1>
+<p class="lede">Hybrid Octopus OS connects a person's memory and context to several AI models, lets them reason and use tools, and acts in the real world only with that person's recorded, revocable approval. Everything below separates what works today from what is planned.</p>
+<div class="cta"><a class="p" href="/">Try the working demo</a><a href="proof.html">See live measured figures</a><a href="mailto:hybridoctopusos@gmail.com?subject=Investor%20enquiry">Contact the founders</a></div>
+
+<h2>The problem</h2>
+<p>People now use several AI tools, and each one forgets them, answers differently, and can be given powers nobody can later audit. Businesses cannot show who approved what an AI did. Individuals cannot see, correct or take their context with them when a model changes.</p>
+
+<h2>Why existing AI is not enough</h2>
+<div class="cards">
+<div class="card"><h3>Chatbots forget</h3><p>Context lives inside one vendor. Switch model, lose the history.</p></div>
+<div class="card"><h3>Agents act without proof</h3><p>Most tool-using agents leave logs the operator can edit. There is no independent evidence of who approved an action.</p></div>
+<div class="card"><h3>Answers are not checkable</h3><p>A fluent answer with invented quotes looks the same as a sourced one.</p></div>
+</div>
+
+<h2>The solution, and how it works</h2>
+<div class="flow">
+<div><b>1 Understand</b>Splits the goal, says what it knows, what it does not, what it assumes, and asks questions.</div>
+<div><b>2 Remember</b>Uses only context you saved, shows why each item was used, flags outdated or conflicting items.</div>
+<div><b>3 Route</b>Picks a model per job with fallback and health tracking; shows which answered.</div>
+<div><b>4 Permit</b>Scoped, expiring, single-use, revocable approvals checked on the server.</div>
+<div><b>5 Prove</b>Hash-chained ledger, fingerprinted sources, quotes verified in code, run report from server records.</div>
+</div>
+
+<h2>Technical differentiation</h2>
+<ul>
+<li><b>Server-side permission kernel.</b> One verifier decides every real action; approvals cannot be reused, cross-used between action types, or used after revocation. The browser cannot write the ledger.</li>
+<li><b>Verified evidence.</b> The model proposes findings; separate code checks every quote against the page and marks the rest "not verified".</li>
+<li><b>Provider independence.</b> Models sit behind a router with fallback; the person's context is stored separately and stays when a model changes.</li>
+<li><b>Honest by construction.</b> Reports list only recorded events; confidence is capped; no absolute-security claims anywhere.</li>
+</ul>
+
+<h2>Where it stands today</h2>
+<div class="tw"><table class="t"><thead><tr><th>Area</th><th>Status</th></tr></thead><tbody>
+<tr><td>Full flow from intention to learning</td><td><span class="tag functional">working</span></td></tr>
+<tr><td>Trust Kernel permissions with revoke</td><td><span class="tag functional">working</span></td></tr>
+<tr><td>Research workflow with verified quotes</td><td><span class="tag functional">working</span> reads pages the user supplies; no autonomous search yet</td></tr>
+<tr><td>Automated tests</td><td><span class="tag functional">see Architecture page</span> run against test doubles for the database and models</td></tr>
+<tr><td>Independent security review</td><td><span class="tag planned">not done</span></td></tr>
+<tr><td>Users and revenue</td><td><span class="tag planned">none claimed</span> live figures on the proof page</td></tr>
+<tr><td>Healthcare, Education, Robotics, Hybrid Verse</td><td><span class="tag roadmap">roadmap</span></td></tr>
+</tbody></table></div>
+
+<h2>Initial target customers (hypothesis, not yet validated)</h2>
+<p>Small and mid-sized businesses and advisory teams who already use AI for research and decisions and need to show who approved what, starting with business research and decision support. We have not yet run paid pilots.</p>
+
+<h2>Business model (proposed)</h2>
+<p>Subscription per workspace with usage tiers for model calls, team seats for shared approvals, and an enterprise tier for audit exports and self-hosted models. No pricing has been tested with customers.</p>
+
+
+<h2>Roadmap</h2>
+<ol>
+<li><b>Now:</b> live verification on production, outside security review, first pilot users.</li>
+<li><b>Next:</b> own search tool, deeper model specialisation (voice, vision, coding), audit export for teams.</li>
+<li><b>Later:</b> industry modules (Healthcare, Education, Robotics, Hybrid Verse) each behind its own safety review.</li>
+</ol>
+
+<div class="honest"><b>Read this.</b> The product is an early working system. Tests pass against simulated services; live behaviour depends on the production keys and providers. Anything marked roadmap is not built.</div>
+
+<h2>Team</h2>
+<div class="cards"><div class="card"><h3>Anurag Yadav</h3><p>Founder. Vision, specification, positioning.</p></div><div class="card"><h3>Dolapo Oyatomi</h3><p>Partner and Builder. Engineering and security.</p></div></div>
+<div class="cta"><a class="p" href="mailto:hybridoctopusos@gmail.com?subject=Investor%20enquiry">hybridoctopusos@gmail.com</a><a href="team.html">Progress and milestones</a></div>
+
+<p style="margin-top:40px;font-size:.76rem;color:var(--ink-faint)">Founder - Anurag Yadav · Partner and Builder - Dolapo Oyatomi · <a href="privacy.html" style="color:inherit">Privacy policy</a> · <a href="terms.html" style="color:inherit">Terms</a></p>
+</main></body></html>

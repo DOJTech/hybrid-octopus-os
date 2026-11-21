@@ -7,9 +7,13 @@
     "@supabase/supabase-js": "^2.45.4"
   },
   "scripts": {
-    "test": "node --test tests/backend.test.js tests/v5.test.js",
+    "test": "node --test tests/backend.test.js tests/v5.test.js tests/v7.test.js",
     "eval": "node scripts/eval-models.js",
-    "test:sql": "node tests/sql.test.mjs"
+    "test:sql": "node tests/sql.test.mjs",
+    "security": "node scripts/security-check.js",
+    "audit": "npm audit --omit=dev --audit-level=high",
+    "check": "npm test && npm run test:sql && npm run security",
+    "test:browser": "node tests/e2e/v7.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.2.17"

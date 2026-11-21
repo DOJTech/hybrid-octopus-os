@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Architecture · Hybrid Octopus OS</title>
+<meta name="description" content="How Hybrid Octopus OS is built: layers, trust boundaries, data flow and industry modules, with what is built and what is roadmap.">
+<meta name="theme-color" content="#050810">
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pages.css"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head><body><div class="bg-field"></div>
+<main class="pg">
+<div class="pg-top"><a href="/"><b>◉ Hybrid Octopus OS</b> — open the app</a>
+<div class="links"><a href="investors.html">Investors</a><a href="architecture.html">Architecture</a><a href="security.html">Privacy and security</a><a href="team.html">Team</a><a href="proof.html">Live proof</a></div></div>
+
+<div class="kick">Technical architecture</div>
+<h1>One core, built in layers</h1>
+<p class="lede">Human = authority. Octopus = intelligence. Privacy = boundary. Trust = relationship. Hybrid = connection.</p>
+
+<h2>Layers</h2>
+<div class="layer"><b>1 Experience</b> — static web app, installable, works offline for reading and ledger verification. Command Center, Case files, Memory, Trust Kernel, Run report.</div>
+<div class="layer"><b>2 Intelligence</b> — Intention and Understanding engines, recommendation, consequence preview, comparison, outcome and learning. Model router: fast and deep tiers, fallback, health-aware ordering, route record on every answer.</div>
+<div class="layer"><b>3 Living Memory</b> — goals, projects, notes, preferences, decisions, lessons. Explainable retrieval with reasons, usage counts, conflict and outdated detection, export and delete. Stored separately from any model.</div>
+<div class="layer"><b>4 Trust Kernel</b> — scoped, expiring, single-use, revocable approvals; one server verifier; hash-chained ledger that only the server writes.</div>
+<div class="layer"><b>5 Execution</b> — tools behind the Trust Kernel: research reader, email, share link. Each tool claims an approval before it runs.</div>
+<div class="layer"><b>6 Verification</b> — quote checking in code, source fingerprints, server-recorded events and the run report.</div>
+<div class="layer"><b>7 Platform</b> — Netlify Functions (Node 22), Supabase Postgres with row-level security, Groq-hosted open-weight models, Resend for email.</div>
+
+<h2>Business research workflow (the proven use case)</h2>
+<div class="flow">
+<div><b>Objective</b>You describe it</div><div><b>Understand</b>Unknowns and questions</div><div><b>Permission</b>You approve reading named pages</div><div><b>Research</b>Pages read, quotes verified</div><div><b>Findings</b>Recommendations, risks, unknowns</div><div><b>Decision</b>Yours</div><div><b>Report</b>From server records</div>
+</div>
+
+<h2>Trust boundaries</h2>
+<ul>
+<li>Browser → function: bearer token checked on every call; size limits; rate limits.</li>
+<li>Function → database: service role, but every query is scoped to the caller and the case.</li>
+<li>Function → internet: only the research reader (SSRF-guarded), the model provider and the email provider.</li>
+<li>Untrusted text (your input, fetched pages) is fenced as data inside prompts.</li>
+</ul>
+
+<h2>Model integration</h2>
+<p>Models are listed in one registry. Each job (understand, recommend, research, compare…) declares a tier. The router tries models in order with a time budget, records every attempt without storing prompt text, and demotes a model that keeps failing. Adding a provider means adding one registry entry.</p>
+
+<h2>Industry modules</h2>
+<div class="tw"><table class="t"><thead><tr><th>Module</th><th>Status</th><th>Note</th></tr></thead><tbody id="ind"><tr><td colspan="3">Loading…</td></tr></tbody></table></div>
+<p>A module adds domain vocabulary and checks on top of the shared core. Only Business has been exercised end to end.</p>
+
+<h2>Testing</h2>
+<ul>
+<li>Backend functions against an in-memory database and mocked models.</li>
+<li>Database security policies against a real Postgres engine (PGlite).</li>
+<li>Browser tests across every navigation item and screen sizes.</li>
+<li>A security script (secrets, unsafe patterns, headers) and dependency audit in continuous integration.</li>
+</ul>
+<div class="honest"><b>Honest limit.</b> These tests use simulated database and model services. The production deployment should also be checked live with real keys; see the QA matrix in the repository.</div>
+
+<p style="margin-top:40px;font-size:.76rem;color:var(--ink-faint)">Founder - Anurag Yadav · Partner and Builder - Dolapo Oyatomi · <a href="privacy.html" style="color:inherit">Privacy policy</a> · <a href="terms.html" style="color:inherit">Terms</a></p>
+</main><script src="pages.js"></script><script src="arch.js"></script></body></html>

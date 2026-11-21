@@ -117,6 +117,29 @@
       '<div><h5>Works offline</h5><ul>' + li(c.offline.works) + '</ul><h5>Needs a connection</h5><ul>' + li(c.offline.needs) + '</ul></div></div></div>';
   }
 
+  // Active work, pending approvals, failures and integration status, all from real records.
+  function liveCard(ledger, evRows, ints, caps, memCount) {
+    var now = Date.now(), WINDOW = 30 * 60 * 1000;
+    var revokedTxt = ledger.filter(function (r) { return r.action === 'revoked'; }).map(function (r) { return String(r.permission || ''); }).join('\n');
+    var live = ledger.filter(function (r) { return r.stage === 'Approval' && r.action === 'granted' && now - new Date(r.created_at).getTime() < WINDOW && revokedTxt.indexOf('[approval:' + r.id + ']') === -1; });
+    var active = ints.filter(function (i) { return i.status === 'in_progress'; }).length;
+    var failed = evRows ? evRows.filter(function (e) { return !e.ok; }) : [];
+    var modelsOk = caps && caps.models ? caps.models.filter(function (m) { return m.available; }).length : null;
+    var struggling = caps && caps.models ? caps.models.filter(function (m) { return m.health && m.health.struggling; }).length : 0;
+    var ind = caps && caps.industries ? caps.industries : [];
+    var recent = evRows === null ? '<div class="cc-empty">Run the database update (hardening.sql section 11) to see server activity.</div>'
+      : evRows.length ? evRows.map(function (e) { return '<div class="cap-row"><b>' + esc(e.kind) + (e.ok ? '' : ' (failed)') + '</b><span>' + esc(new Date(e.created_at).toLocaleString()) + (e.detail && e.detail.model ? ' · ' + esc(e.detail.model) : '') + '</span></div>'; }).join('')
+      : '<div class="cc-empty">No server activity yet.</div>';
+    return '<div class="cc-kpis" style="margin-top:14px;">' +
+      '<div class="kpi' + (live.length ? ' warn' : '') + '"><b>' + live.length + '</b><span>Approvals live now (30 min, single use)</span></div>' +
+      '<div class="kpi"><b>' + active + '</b><span>Cases in progress</span></div>' +
+      '<div class="kpi' + (failed.length ? ' bad' : ' good') + '"><b>' + failed.length + '</b><span>Failed steps in the last 12 events</span></div>' +
+      '<div class="kpi' + (modelsOk === 0 ? ' bad' : '') + '"><b>' + (modelsOk === null ? 'n/a' : modelsOk) + '</b><span>AI models available' + (struggling ? ' (' + struggling + ' struggling)' : '') + '</span></div>' +
+      '<div class="kpi"><b>' + memCount + '</b><span>Lessons in memory</span></div></div>' +
+      '<div class="cc-grid"><div class="cc-card"><h4>Recent server activity</h4>' + recent + '</div>' +
+      '<div class="cc-card"><h4>Industry modules</h4>' + (ind.length ? ind.map(function (m) { return '<div class="cap-row"><b>' + esc(m.label) + '</b><span>' + esc(m.status === 'functional' ? 'working' : m.status) + ' · ' + esc(m.note) + '</span></div>'; }).join('') : '<div class="cc-empty">Not reported.</div>') + '</div></div>';
+  }
+
   async function loadCommandCenter() {
     var body = $('ccBody');
     if (!signedIn()) { body.textContent = 'Your workspace is still loading. Try again in a moment.'; return; }
@@ -130,9 +153,11 @@
         supa.from('api_usage').select('count').eq('day', today).maybeSingle(),
         supa.from('email_dispatches').select('id', { count: 'exact', head: true }).eq('status', 'sent'),
         supa.from('memory_items').select('id', { count: 'exact', head: true }),
+        supa.from('intention_events').select('kind,ok,detail,created_at').order('created_at', { ascending: false }).limit(12),
       ]);
       var ledger = all[0], ints = (all[1] && all[1].data) || [], used = all[2] && all[2].data ? num(all[2].data.count) : 0;
       var emails = all[3] && !all[3].error ? num(all[3].count) : null, mem = all[4] && !all[4].error ? num(all[4].count) : 0;
+      var evRows = all[5] && !all[5].error ? (all[5].data || []) : null;
       var chain = await verifyChain(ledger);
       var caps = null;
       try { caps = await callFn('capabilities', null, false, 'GET'); } catch (e2) { caps = null; }
@@ -180,6 +205,7 @@
             (domainItems.length ? barRows(domainItems) : '<div class="cc-empty">Nothing yet.</div>') +
           '</div>' +
         '</div>' +
+        liveCard(ledger, evRows, ints, caps, mem) +
         capsCard(caps) +
         '<p class="cc-empty" style="margin-top:12px;">' + completed + ' of ' + ints.length + ' intentions completed. Counts cover your account only' + (ints.length >= 300 ? ' (latest 300 intentions)' : '') + '.</p>';
     } catch (e) { body.textContent = 'Could not load: ' + (e && e.message ? e.message : 'unknown error'); }

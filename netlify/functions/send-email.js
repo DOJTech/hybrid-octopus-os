@@ -1,5 +1,7 @@
 const { api, cleanText, json, ApiError, log } = require('./_common');
 const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
+const { verifyApproval } = require('./_permissions');
+const { recordEvent } = require('./_events');
 
 // The one real world action Hybrid Octopus OS performs: sending an email.
 // It is protected by a SERVER SIDE approval gate, not just a button in the
@@ -17,7 +19,6 @@ const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 // Real limit: on Resend's free tier without a verified sending domain, mail
 // can only be delivered to the address on your own Resend account.
 
-const APPROVAL_MAX_AGE_MS = 30 * 60 * 1000;
 const DAILY_EMAIL_CAP = 5;
 const GLOBAL_DAILY_CAP = Number(process.env.HOS_GLOBAL_EMAIL_CAP) || 200; // across all users, protects the sending domain
 const EMAIL_RE = /^[^\s@<>"',;:()]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
@@ -47,17 +48,8 @@ exports.handler = api(async function (ctx) {
   const u = auth.intention.understanding;
   if (!u || u.actionType !== 'email') throw new ApiError(403, 'not_an_email_action', 'This intention was not classified as an email action.');
 
-  // (2) the approval entry is real, granted, at the Approval stage, for this intention, and fresh
-  const { data: appr, error: apprErr } = await sb.from('permission_ledger')
-    .select('id, user_id, intention_id, action, stage, created_at').eq('id', approvalId).maybeSingle();
-  if (apprErr) { log('error', 'approval_lookup_failed', { code: apprErr.code }); throw new ApiError(503, 'unavailable', 'The service is temporarily unavailable.'); }
-  if (!appr || appr.user_id !== ctx.user.id || appr.intention_id !== intentionId ||
-      appr.action !== 'granted' || appr.stage !== 'Approval') {
-    throw new ApiError(403, 'approval_required', 'A recorded human approval is required before anything is sent.');
-  }
-  if (Date.now() - new Date(appr.created_at).getTime() > APPROVAL_MAX_AGE_MS) {
-    throw new ApiError(403, 'approval_expired', 'That approval has expired. Please approve again.');
-  }
+  // (2) central Trust Kernel check: real, granted, same case, fresh, not revoked
+  await verifyApproval(sb, ctx.user.id, { scope: 'email', approvalId: approvalId, intentionId: intentionId });
 
   // (5) daily cap
   const dayStart = new Date(); dayStart.setUTCHours(0, 0, 0, 0);
@@ -111,6 +103,7 @@ exports.handler = api(async function (ctx) {
       intentionId: intentionId, teamId: auth.teamId, action: 'granted', stage: 'Action',
       permission: 'Executed under approval: real email sent to ' + to + ' (provider id ' + (data && data.id || 'n/a') + ')',
     }).catch(function () { return null; });
+    await recordEvent(sb, ctx.user.id, intentionId, 'email', true, { step: 'sent', provider: 'resend' });
     return json(200, { sent: true, id: data && data.id, ledgerHash: ledger && ledger.hash });
   } catch (err) {
     if (err instanceof ApiError) throw err;

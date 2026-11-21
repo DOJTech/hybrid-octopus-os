@@ -1,6 +1,8 @@
 const crypto = require('crypto');
 const { api, json, ApiError, log, cleanText } = require('./_common');
 const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
+const { verifyApproval } = require('./_permissions');
+const { recordEvent } = require('./_events');
 
 // Second guarded real-world action: publish a read-only link to a frozen
 // summary of one case.
@@ -18,10 +20,8 @@ const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 //   6. the secret is only in the link's #fragment and only its hash is stored.
 // Creation and revocation are written to the same tamper evident ledger.
 
-const APPROVAL_MAX_AGE_MS = 30 * 60 * 1000;
 const EXPIRY_MS = 7 * 24 * 3600 * 1000;
 const MAX_ACTIVE = 5;
-const APPROVAL_WORDING = /^Approved sharing a read-only link/;
 
 function clip(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
 function list(a, n, m) { return Array.isArray(a) ? a.slice(0, n).map(function (x) { return clip(String(x), m); }) : []; }
@@ -82,13 +82,7 @@ exports.handler = api(async function (ctx) {
   const auth = await authorizeIntention(sb, uid, intentionId);
   if (auth.intention.user_id !== uid) throw new ApiError(403, 'not_authorized', 'Only the person who created a case can publish it.');
 
-  const { data: appr, error: apprErr } = await sb.from('permission_ledger')
-    .select('id, user_id, intention_id, action, stage, permission, created_at').eq('id', approvalId).maybeSingle();
-  if (apprErr) { log('error', 'approval_lookup_failed', { code: apprErr.code }); throw new ApiError(503, 'unavailable', 'The service is temporarily unavailable.'); }
-  if (!appr || appr.user_id !== uid || appr.intention_id !== intentionId || appr.action !== 'granted' || appr.stage !== 'Approval' || !APPROVAL_WORDING.test(String(appr.permission || ''))) {
-    throw new ApiError(403, 'approval_required', 'A recorded human approval for sharing is required before anything is published.');
-  }
-  if (Date.now() - new Date(appr.created_at).getTime() > APPROVAL_MAX_AGE_MS) throw new ApiError(403, 'approval_expired', 'That approval has expired. Please approve again.');
+  await verifyApproval(sb, uid, { scope: 'share', approvalId: approvalId, intentionId: intentionId });
 
   const act = await sb.from('case_shares').select('id', { count: 'exact', head: true }).eq('user_id', uid).is('revoked_at', null).gt('expires_at', new Date().toISOString());
   if (act.error) { log('error', 'shares_table_missing', { code: act.error.code }); throw new ApiError(503, 'not_configured', 'Sharing is not installed yet. Run supabase/hardening.sql.'); }
@@ -111,6 +105,7 @@ exports.handler = api(async function (ctx) {
   }
   await appendLedger(sb, uid, { intentionId: intentionId, teamId: auth.teamId, action: 'granted', stage: 'Action', permission: 'Executed under approval: published a read-only case link, expires ' + expiresAt.slice(0, 10) }).catch(function () { return null; });
 
+  await recordEvent(sb, uid, intentionId, 'share', true, { step: 'link_created' });
   const h = (ctx.event && ctx.event.headers) || {};
   const origin = /^https?:\/\/[A-Za-z0-9.:-]{1,200}$/.test(String(h.origin || '')) ? h.origin : (h.host ? 'https://' + String(h.host).slice(0, 200) : '');
   return json(200, { shareId: ins.data.id, url: origin + '/share.html#t=' + token, expiresAt: expiresAt });

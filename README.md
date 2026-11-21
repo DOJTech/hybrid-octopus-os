@@ -98,3 +98,14 @@ There is no login. Each browser gets a private anonymous workspace; the database
 ## v6: proof layer (7 November 2026)
 - **/proof.html** (backed by `metrics.js` and `hos_public_metrics`): live, database-counted usage, approvals, emails, shared links, a server-side re-hash of the latest 3,000 ledger entries, and 24 hour model health. Aggregate only, no personal data, rate limited, cached 60 s. It lists what is not proven. Needs `hardening.sql` section 10. The figures are real, so they will be small until real people use it; do not edit or pad them.
 - **Deployment self-check** (`diagnose.js`): set `HOS_ADMIN_TOKEN` (16+ characters) in Netlify, then open `/.netlify/functions/diagnose` with header `x-admin-token`. It lists missing environment variables and missing database updates in plain words. Without the token it returns 404.
+
+## v7 — what changed
+- Understanding Engine v2 (understood / already known from your memory / unknown / questions / assumptions / tasks / next steps).
+- Trust Kernel: one server verifier, scoped + expiring + single-use + revocable approvals (`_permissions.js`, `permissions.js`).
+- Research workflow: SSRF-safe reader of pages you supply, quotes verified in code, SHA-256 page fingerprints (`research.js`, `_fetch.js`).
+- Run report from server-written events (`report.js`, `_events.js`); memory conflict check (`memory-check.js`).
+- Grouped navigation, hero, footer; Command Center live approvals/failures/industries.
+- Pages: investors, security, architecture, team (`public/data/project.json` drives the team page).
+- Security automation: `npm run check` (tests + SQL policy tests + `scripts/security-check.js`), `npm run audit`, CI workflow, SECURITY.md, security.txt.
+- Database: run `supabase/hardening.sql` again (new section 11).
+- Docs: `docs/QA_MATRIX.md`, `docs/DEMO_SCRIPT.md`. Browser test: `tests/e2e/v7.mjs` (needs Playwright installed).

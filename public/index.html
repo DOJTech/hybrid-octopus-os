@@ -52,10 +52,22 @@
       <span class="icon-btn integrity" id="integrityBadge" role="button" tabindex="0" title="Ledger integrity. Click to open the permission ledger."><span class="dot"></span><span id="integrityText">Ledger</span></span>
       <button class="icon-btn" id="ccBtn"><span class="dot"></span>Command Center</button>
       <button class="icon-btn" id="casesBtn"><span class="dot"></span>Case files</button>
-      <button class="icon-btn" id="trustBtn"><span class="dot"></span>Trust Kernel</button>
-      <button class="icon-btn" id="teamBtn"><span class="dot"></span>Team</button>
       <button class="icon-btn" id="memoryBtn"><span class="dot"></span>Memory</button>
-      <button class="icon-btn" id="accountBtn"><span class="dot"></span>My data</button>
+      <button class="icon-btn" id="trustBtn"><span class="dot"></span>Trust Kernel</button>
+      <details class="more-menu" id="moreMenu">
+        <summary class="icon-btn" aria-label="More: team, data, company pages">More ▾</summary>
+        <div class="more-panel" role="menu">
+          <div class="mm-h">Your workspace</div>
+          <button class="mm-item" id="teamBtn" role="menuitem">Team (shared approvals)</button>
+          <button class="mm-item" id="accountBtn" role="menuitem">My data and privacy controls</button>
+          <div class="mm-h">About the product</div>
+          <a class="mm-item" href="investors.html" role="menuitem">Investors</a>
+          <a class="mm-item" href="architecture.html" role="menuitem">Architecture</a>
+          <a class="mm-item" href="security.html" role="menuitem">Privacy and security</a>
+          <a class="mm-item" href="team.html" role="menuitem">Team and progress</a>
+          <a class="mm-item" href="proof.html" role="menuitem">Live proof</a>
+        </div>
+      </details>
       <button class="icon-btn" id="paletteBtn" title="Command palette (Ctrl+K or Cmd+K)" aria-label="Open command palette">&#8984;K</button>
     </div>
   </div>
@@ -81,6 +93,16 @@
         <button class="example-chip" data-ex="Analyze this dataset and tell me what actually matters in it.">Analyze this dataset</button>
       </div>
     </div>
+    <div class="pillars" aria-label="What Hybrid Octopus OS is">
+      <div class="pillar"><b>Human</b><span>is the authority. Nothing consequential happens without your recorded yes.</span></div>
+      <div class="pillar"><b>Octopus</b><span>is the intelligence. It understands, plans and routes work across several AI models.</span></div>
+      <div class="pillar"><b>Privacy</b><span>is the boundary. You see what is kept, can correct it, export it or erase it.</span></div>
+      <div class="pillar"><b>Trust</b><span>is the relationship. Every action is written to a tamper-evident ledger you can verify.</span></div>
+    </div>
+    <div class="howrow" aria-label="How it works">
+      <span>1 Understand</span><i>→</i><span>2 Plan</span><i>→</i><span>3 You approve</span><i>→</i><span>4 Read and analyse</span><i>→</i><span>5 Evidence and report</span>
+    </div>
+    <p class="hero-links"><a href="investors.html">For investors</a> · <a href="architecture.html">How it is built</a> · <a href="security.html">Privacy and security</a> · <a href="proof.html">Live proof</a></p>
   </section>
 
   <section class="stage" data-stage="1">
@@ -100,8 +122,23 @@
       <div class="field list"><label>Constraints</label><ul id="f-constraints"></ul></div>
       <div class="field list risk"><label>Risks worth flagging early</label><ul id="f-risks"></ul></div>
     </div>
+    <div class="field-grid">
+      <div class="field list"><label>What I understood</label><ul id="f-understood"></ul></div>
+      <div class="field list"><label>Already available to me (from your saved memory)</label><ul id="f-available"></ul></div>
+    </div>
     <div class="field-grid full">
-      <div class="field missing"><label>What Octopus doesn't know yet</label><div class="val" id="f-missing"></div></div>
+      <div class="field missing"><label>What Octopus doesn't know yet</label><ul id="f-unknown"></ul><div class="val" id="f-missing" style="display:none;"></div></div>
+    </div>
+    <div class="field-grid">
+      <div class="field list"><label>Questions that would sharpen this</label><ul id="f-questions"></ul></div>
+      <div class="field list"><label>Assumptions I am making</label><ul id="f-assumptions"></ul></div>
+    </div>
+    <div class="field-grid">
+      <div class="field list"><label>Smaller tasks this breaks into</label><ol id="f-tasks"></ol></div>
+      <div class="field list"><label>Recommended next steps</label><ul id="f-nextsteps"></ul></div>
+    </div>
+    <div class="field-grid full">
+      <div class="field"><label>Answer a question here (optional, added to your context for the next stages)</label><textarea class="edit" id="f-answers" placeholder="Type any answers or missing facts. They are used for this case only."></textarea></div>
     </div>
     <div class="field-grid full">
       <div class="field"><label>Capabilities this will likely need</label><div class="tag-row" id="f-capabilities"></div></div>
@@ -219,6 +256,15 @@
         <button class="btn primary" id="sendRealEmailBtn">Send real email</button>
         <span id="realEmailStatus" style="margin-left:10px;font-size:0.8rem;color:var(--ink-faint);"></span>
       </div>
+      <div id="researchPanel" class="act-panel">
+        <div class="act-h">Real action: read pages you choose and pull out verified evidence</div>
+        <p class="act-p">Octopus does not browse or search by itself. Paste up to three web addresses (https only). After you approve, it reads just those pages, asks a model for findings, then <b>checks in code that every quote really appears on the page</b>. Quotes that are not found are shown separately as unverified. Each page is fingerprinted (SHA-256).</p>
+        <textarea id="researchUrls" rows="3" placeholder="https://example.com/market-report&#10;https://example.org/regulator-page" aria-label="Web addresses, one per line"></textarea>
+        <input id="researchQuestion" type="text" maxlength="400" placeholder="What do you want to learn from these pages?" aria-label="Research question">
+        <button class="btn primary" id="runResearchBtn">Approve and read these pages</button>
+        <span id="researchStatus" class="act-status" role="status"></span>
+        <div id="researchResult" style="display:none;"></div>
+      </div>
       <div id="sharePanel" style="margin-bottom:16px;padding:14px;border:1px solid var(--line);border-radius:8px;">
         <div style="font-family:'IBM Plex Mono',monospace;font-size:0.68rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--ink-faint);margin-bottom:8px;">Real action: publish a read-only link to this case</div>
         <p style="color:var(--ink-dim);font-size:0.8rem;line-height:1.55;margin:0 0 10px;">Anyone holding the link can read a frozen summary: your question, the recommendation, risks and the option comparison. Never your goals, lessons or ledger. It expires in 7 days and you can withdraw it at any time under My data. Needs a confirmed email.</p>
@@ -257,6 +303,7 @@
     </div>
     <div class="btn-row">
       <button class="btn primary" id="toLearningBtn">Capture learning <span>→</span></button>
+      <button class="btn" id="runReportBtn" title="What was requested, approved, run, succeeded, failed and left unfinished, built only from server records">Run report</button>
     </div>
   </section>
 
@@ -313,12 +360,16 @@
       <div id="memPaneGoals">
         <div class="goal-form">
           <div class="gf-row">
-            <select id="goalKind" aria-label="Type"><option value="goal">Goal</option><option value="project">Project</option><option value="note">Note</option></select>
+            <select id="goalKind" aria-label="Type"><option value="goal">Goal</option><option value="project">Project</option><option value="note">Note</option><option value="preference">Preference</option><option value="decision">Decision</option><option value="reference">Reference</option></select>
             <input id="goalTitle" type="text" maxlength="160" placeholder="Say it once: e.g. Open a second shop in Ikeja by March" aria-label="Title">
           </div>
+          <input id="goalSource" type="text" maxlength="200" placeholder="Where does this come from? (optional, e.g. Anurag call, 12 Nov)" aria-label="Source" style="width:100%;margin-bottom:8px;">
           <textarea id="goalDetails" rows="2" maxlength="1000" placeholder="Optional details Octopus should remember (budget, deadline, people, constraints)" aria-label="Details"></textarea>
           <div class="gf-row"><button class="btn primary" id="addGoalBtn">Save to memory</button><span id="goalStatus" class="gf-status" role="status"></span></div>
         </div>
+        <div class="mem-tools"><button class="btn ghost" id="memCheckBtn" title="Looks for outdated, duplicate and conflicting items. Changes nothing.">Check for outdated or conflicting items</button><button class="btn ghost" id="memExportBtn">Export my memory (JSON)</button></div>
+        <div id="memCheckResult" aria-live="polite"></div>
+        <p class="mem-motto">Models can change. Human context stays constant.</p>
         <div id="goalList"></div>
       </div>
       <div id="memPaneLessons" style="display:none;">
@@ -342,6 +393,7 @@
       <p>Every grant, denial, or revocation this tool has ever taken from you, in order, written to real persistent storage the moment it happens. Reload the page or close the tab, this list is still here.</p>
     </div>
     <div class="modal-body">
+      <div id="activeApprovals" class="act-panel" style="display:none;"></div>
       <div id="trustLedgerList"></div>
       <div id="tkVerifyResult" style="margin-top:14px;font-family:'IBM Plex Mono',monospace;font-size:0.72rem;line-height:1.6;"></div>
     </div>
@@ -415,6 +467,14 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="reportModal" aria-labelledby="reportTitle">
+  <div class="modal wide">
+    <div class="modal-head"><h3 id="reportTitle">Run report</h3><p>Built only from records the server wrote: the ledger, model calls, tool runs. Nothing here is typed in by the page, so it cannot show activity that did not happen.</p></div>
+    <div class="modal-body"><div id="reportBody">Loading…</div></div>
+    <div class="modal-foot"><button class="btn ghost" id="reportDownloadBtn" style="margin-right:auto;">Download JSON</button><button class="btn ghost" id="reportCloseBtn">Close</button></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="paletteModal" aria-label="Command palette">
   <div class="modal palette">
     <input id="paletteInput" type="text" autocomplete="off" spellcheck="false" placeholder="Type a command: ledger, language, export, new intention..." aria-label="Search commands">
@@ -458,10 +518,15 @@
   </div>
 </div>
 
-<div class="sim-tag"><span class="dot"></span>Every stage below runs a live AI reasoning call (open-weight model via Groq), gated by your real, persisted permission ledger. · Founder - Anurag Yadav · Partner and Builder - Dolapo Oyatomi · <a href="privacy.html" style="color:inherit;text-decoration:underline;">Privacy</a> · <a href="terms.html" style="color:inherit;text-decoration:underline;">Terms</a> · <a href="proof.html" style="color:inherit;text-decoration:underline;">Live proof</a> · <a href="mailto:hybridoctopusos@gmail.com?subject=Hybrid%20Octopus%20OS%20feedback" style="color:inherit;text-decoration:underline;">Send feedback</a></div>
+<footer class="site-foot">
+  <div class="sf-line"><span class="dot"></span>Every stage runs a live AI reasoning call, gated by a permission ledger that is written on the server and can be verified.</div>
+  <div class="sf-line">Founder - Anurag Yadav · Partner and Builder - Dolapo Oyatomi</div>
+  <div class="sf-links" role="navigation" aria-label="Footer"><a href="investors.html">Investors</a><a href="architecture.html">Architecture</a><a href="security.html">Privacy and security</a><a href="team.html">Team</a><a href="proof.html">Live proof</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a><a href="mailto:hybridoctopusos@gmail.com?subject=Hybrid%20Octopus%20OS%20feedback">Send feedback</a></div>
+</footer>
 
 <script src="bg.js" defer></script>
 <script src="app.js" defer></script>
 <script src="features.js" defer></script>
+<script src="v7.js" defer></script>
 </body>
 </html>

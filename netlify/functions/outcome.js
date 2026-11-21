@@ -1,4 +1,6 @@
 const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
+const { recordEvent } = require('./_events');
+const { UUID_RE } = require('./_ledger');
 
 exports.handler = api(async function (ctx) {
   const b = ctx.body;
@@ -24,6 +26,7 @@ exports.handler = api(async function (ctx) {
 
   const routed = await callModelJson(prompt, 500, 'outcome');
   const parsed = routed.data;
+  await recordEvent(ctx.supabase, ctx.user.id, UUID_RE.test(String(ctx.body.intentionId || '')) ? ctx.body.intentionId : null, 'outcome', true, { model: (routed.route && routed.route.model && routed.route.model.id) || '' });
   return json(200, {
     actual: cleanText(parsed.actual, 600),
     succeeded: cleanText(parsed.succeeded, 400),

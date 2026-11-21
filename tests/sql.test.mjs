@@ -215,5 +215,25 @@ ok('metrics: returns counts, numbers only', typeof pm.workspaces==='number' && p
 ok('metrics: contains no ids, emails or text', !/@|[0-9a-f]{8}-[0-9a-f]{4}-/.test(JSON.stringify(Object.assign({},pm,{first_activity:null}))));
 await db.exec('reset role;');
 
+// --- v7 (section 11): events, tool runs, memory kinds
+await db.exec('reset role;');
+await as(A,'a@x.com', async()=>{
+  ok('v7: new memory kinds accepted', (await tryq(`insert into goals(title,kind,source) values('Prefers short emails','preference','told Octopus')`)).ok && (await tryq(`insert into goals(title,kind) values('Chose Supabase','decision')`)).ok);
+  ok('v7: unknown kind still rejected', !(await tryq(`insert into goals(title,kind) values('x','secret')`)).ok);
+  ok('v7: clients cannot write server events', !(await tryq(`insert into intention_events(user_id,kind) values('${A}','forged')`)).ok);
+  ok('v7: clients cannot write tool runs', !(await tryq(`insert into tool_runs(user_id,approval_id,tool) values('${A}',1,'research')`)).ok);
+});
+await db.exec(`insert into intention_events(user_id,intention_id,kind,detail) values ('${A}','${I1}','research','{"step":"read"}')`);
+await db.exec(`insert into tool_runs(user_id,intention_id,approval_id,tool) values ('${A}','${I1}',42,'research')`);
+ok('v7: one approval cannot run the same tool twice', !(await tryq(`insert into tool_runs(user_id,intention_id,approval_id,tool) values ('${A}','${I1}',42,'research')`)).ok);
+await as(A,'a@x.com', async()=>{ ok('v7: owner reads own events', (await tryq(`select * from intention_events`)).rows.length===1); });
+await as(B,'b@x.com', async()=>{ ok('v7: others cannot read events or tool runs', (await tryq(`select * from intention_events`)).rows.length===0 && (await tryq(`select * from tool_runs`)).rows.length===0); });
+const STALE3='88888888-0000-0000-0000-000000000009';
+await db.exec(`insert into auth.users(id,email,is_anonymous,created_at) values ('${STALE3}',null,true,now()-interval '300 days')`);
+await db.exec(`insert into intention_events(user_id,kind) values ('${STALE3}','x')`);
+await db.exec(`insert into tool_runs(user_id,approval_id,tool) values ('${STALE3}',7,'research')`);
+await db.exec('set role service_role;'); await db.query(`select hos_purge_stale_anonymous(30)`); await db.exec('reset role;');
+ok('v7: purge removes events and tool runs of abandoned workspaces', (await db.query(`select (select count(*) from intention_events where user_id='${STALE3}')+(select count(*) from tool_runs where user_id='${STALE3}') n`)).rows[0].n==0);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

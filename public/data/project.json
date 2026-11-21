@@ -1,0 +1,41 @@
+{
+  "updated": "2026-11-21",
+  "product": "Hybrid Octopus OS",
+  "tagline": "A human-controlled intelligence layer: it remembers your context, uses several AI models, and acts only with your recorded approval.",
+  "contact": "hybridoctopusos@gmail.com",
+  "team": [
+    { "name": "Anurag Yadav", "role": "Founder", "focus": "Vision, product specification, positioning and investor relations." },
+    { "name": "Dolapo Oyatomi", "role": "Partner and Builder", "focus": "Engineering: application, backend functions, database security, tests and deployment." }
+  ],
+  "milestones": [
+    { "title": "Core flow: understand, recommend, consequence preview, human approval, action, outcome, learning", "status": "done" },
+    { "title": "Tamper-evident permission ledger with receipts and verification", "status": "done" },
+    { "title": "Model router with fallback, health-aware ordering and per-answer route record", "status": "done" },
+    { "title": "Living memory: goals, projects, notes, preferences, decisions, lessons, with retrieval reasons", "status": "done" },
+    { "title": "Understanding Engine v2: understood / already known / unknown / questions / assumptions / tasks", "status": "done" },
+    { "title": "Memory hygiene: outdated, duplicate and conflicting item detection", "status": "done" },
+    { "title": "Trust Kernel permissions: scoped, expiring, single-use, revocable, one central verifier", "status": "done" },
+    { "title": "Research workflow: user-supplied pages, SSRF-safe reader, code-verified quotes, page fingerprints", "status": "done" },
+    { "title": "Run report built only from server-written records", "status": "done" },
+    { "title": "Guarded real actions: email send and share link", "status": "done" },
+    { "title": "Live end-to-end verification with real model and database keys on the production site", "status": "in_progress" },
+    { "title": "Independent security review / penetration test", "status": "planned" },
+    { "title": "Review of Anurag's earlier function files against current standards", "status": "planned" },
+    { "title": "Own web search tool (today research reads only pages the user supplies)", "status": "planned" },
+    { "title": "Voice, vision and coding model specialisation in the router", "status": "planned" },
+    { "title": "Healthcare, Education, Robotics, Hybrid Verse modules", "status": "roadmap" }
+  ],
+  "features": [
+    { "name": "Intention, Understanding, Recommendation, Consequence, Approval, Action, Outcome, Learning", "status": "functional" },
+    { "name": "Permission ledger (hash chain, server-written)", "status": "functional" },
+    { "name": "Research with verified evidence", "status": "functional" },
+    { "name": "Email send under approval", "status": "functional", "note": "Free Resend tier delivers only to the account owner until a domain is verified." },
+    { "name": "Share a case as a read-only expiring link", "status": "functional" },
+    { "name": "Memory Explorer, export, delete, conflict check", "status": "functional" },
+    { "name": "Teams with approver role", "status": "functional", "note": "Needs more multi-account testing." },
+    { "name": "Business industry module", "status": "functional" },
+    { "name": "Healthcare, Education, Robotics, Hybrid Verse", "status": "roadmap" },
+    { "name": "Own web search / browsing", "status": "roadmap" },
+    { "name": "Voice and vision models", "status": "roadmap" }
+  ]
+}

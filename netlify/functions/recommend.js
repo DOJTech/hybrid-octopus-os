@@ -1,4 +1,6 @@
 const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json, log } = require('./_common');
+const { recordEvent } = require('./_events');
+const { UUID_RE } = require('./_ledger');
 const mem = require('./_memory');
 
 // Stage 3. Recommends ONE next move, using the goals, projects and approved
@@ -63,5 +65,6 @@ exports.handler = api(async function (ctx) {
   parsed.memoryApplied = used.map(function (x) { return x.text; }); // older screens read this
   parsed.memoryConsidered = context.considered.lessons;
   parsed.route = routed.route;
+  await recordEvent(ctx.supabase, ctx.user.id, UUID_RE.test(String(ctx.body.intentionId || '')) ? ctx.body.intentionId : null, 'recommend', true, { model: (parsed.route && parsed.route.model && parsed.route.model.id) || '' });
   return json(200, parsed);
 });

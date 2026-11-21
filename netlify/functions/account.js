@@ -31,6 +31,8 @@ exports.handler = api(async function (ctx) {
       sharedLinks: await must(sb.from('case_shares').select('id, intention_id, title, created_at, expires_at, revoked_at, views').eq('user_id', id).order('created_at'), 'export_shares').catch(function () { return []; }),
       teamMemberships: await must(sb.from('team_members').select('*').eq('user_id', id), 'export_team_members'),
       teamsOwned: await must(sb.from('teams').select('*').eq('owner_id', id), 'export_teams'),
+      serverEvents: await must(sb.from('intention_events').select('intention_id, kind, ok, detail, created_at').eq('user_id', id).order('created_at'), 'export_events').catch(function () { return []; }),
+      toolRuns: await must(sb.from('tool_runs').select('intention_id, tool, target, status, content_hash, created_at').eq('user_id', id).order('created_at'), 'export_tool_runs').catch(function () { return []; }),
       emailsSent: await must(sb.from('email_dispatches').select('recipient, subject, status, created_at').eq('user_id', id).order('created_at'), 'export_emails').catch(function () { return []; }),
     };
     log('info', 'account_export', { u: shortUser(id) });
@@ -50,6 +52,8 @@ exports.handler = api(async function (ctx) {
     await must(sb.from('team_members').delete().eq('user_id', id), 'delete_memberships');
     if (email) await must(sb.from('team_members').delete().eq('email', email.toLowerCase()), 'delete_invites');
     await must(sb.from('case_shares').delete().eq('user_id', id), 'delete_shares').catch(function () { return null; });
+    await must(sb.from('tool_runs').delete().eq('user_id', id), 'delete_tool_runs').catch(function () { return null; });
+    await must(sb.from('intention_events').delete().eq('user_id', id), 'delete_events').catch(function () { return null; });
     await must(sb.from('email_dispatches').delete().eq('user_id', id), 'delete_dispatches').catch(function () { return null; });
     await must(sb.from('permission_ledger').delete().eq('user_id', id), 'delete_ledger');
     await must(sb.from('memory_items').delete().eq('user_id', id), 'delete_memory');

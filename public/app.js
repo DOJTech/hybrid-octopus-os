@@ -467,7 +467,14 @@ async function runUnderstanding(){
   document.getElementById('liveBadge').style.color = 'var(--ink-dim)';
 
   try{
-    const parsed = await callFn('understand', { intention: session.intention, language: selectedLanguage });
+    // Create the case first so every server record of this run can be tied to it.
+    if(supa && currentUser && !session.intentionRowId){
+      try{
+        const first = await supa.from('intentions').insert({ user_id: currentUser.id, intention: session.intention, status: 'in_progress', team_id: activeTeamId || null }).select('id').single();
+        if(first.data) session.intentionRowId = first.data.id;
+      } catch(e0){ console.error('could not create case row early', e0); }
+    }
+    const parsed = await callFn('understand', { intention: session.intention, language: selectedLanguage, intentionId: session.intentionRowId || undefined });
     session.understanding = parsed;
     session.domain = parsed.domain;
     document.getElementById('liveBadge').textContent = 'live reasoning call — reasoned live';
@@ -497,7 +504,9 @@ async function runUnderstanding(){
     });
     document.getElementById('f-constraints').innerHTML = '';
     document.getElementById('f-risks').innerHTML = '';
+    document.getElementById('f-missing').style.display = '';
     document.getElementById('f-missing').textContent = 'Press Retry. If it keeps failing, sign out and back in, or try again in a minute.';
+    ['f-understood','f-available','f-unknown','f-questions','f-assumptions','f-tasks','f-nextsteps'].forEach(function(id){ var e = document.getElementById(id); if(e) e.innerHTML = ''; });
     document.getElementById('f-capabilities').innerHTML = '';
     document.getElementById('retryUnderstandingBtn').style.display = '';
   }
@@ -523,6 +532,7 @@ function renderUnderstanding(){
   document.getElementById('f-constraints').innerHTML = u.constraints.map(function(c){return '<li>'+escapeHtml(c)+'</li>';}).join('');
   document.getElementById('f-risks').innerHTML = u.risks.map(function(r){return '<li>'+escapeHtml(r)+'</li>';}).join('');
   document.getElementById('f-missing').textContent = u.missing;
+  if(typeof renderUnderstandingExtras === 'function') renderUnderstandingExtras(u);
   document.getElementById('f-capabilities').innerHTML = u.capabilities.map(function(c){return '<span class="cap-tag">'+CAPABILITY_META[c].label+'</span>';}).join('');
 }
 
@@ -534,6 +544,7 @@ document.getElementById('confirmUnderstandingBtn').addEventListener('click', fun
   session.understanding.timeline = document.getElementById('f-timeline').value;
   session.understanding.resources = document.getElementById('f-resources').value;
   session.capabilities = session.understanding.capabilities.slice();
+  var ans = document.getElementById('f-answers'); session.understanding.answers = ans ? ans.value.trim().slice(0, 600) : '';
   runOrchestration();
   goToStage(2);
 });
@@ -1281,15 +1292,16 @@ function renderGoals(){
   }
   add.disabled = false;
   if(!goalItems.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:12px;">{nothing saved yet. Say a goal once and Octopus will use it whenever it is relevant}</div>'; return; }
-  const kindName = { goal:'Goal', project:'Project', note:'Note' };
+  const kindName = { goal:'Goal', project:'Project', note:'Note', preference:'Preference', decision:'Decision', reference:'Reference' };
   el.innerHTML = goalItems.filter(function(g){ return g.status !== 'archived'; }).map(function(g){
     const done = g.status === 'done';
     return '<div class="goal-item' + (done ? ' done' : '') + '"><div><div class="gi-title"><span class="gi-kind">' + escapeHtml(kindName[g.kind] || 'Goal') + '</span>' + escapeHtml(g.title) + '</div>' +
       (g.details ? '<div class="gi-det">' + escapeHtml(g.details) + '</div>' : '') +
-      '<div class="gi-meta">' + escapeHtml(usedLine(g)) + '</div></div>' +
-      '<div class="gi-actions"><button data-id="' + escapeHtml(g.id) + '" class="gi-done">' + (done ? 'Reopen' : 'Mark done') + '</button><button data-id="' + escapeHtml(g.id) + '" class="gi-del">Delete</button></div></div>';
+      '<div class="gi-meta">' + escapeHtml(usedLine(g)) + (g.source ? ' · source: ' + escapeHtml(g.source) : '') + (g.edited_at ? ' · edited ' + escapeHtml(new Date(g.edited_at).toLocaleDateString()) : '') + '</div></div>' +
+      '<div class="gi-actions"><button data-id="' + escapeHtml(g.id) + '" class="gi-edit">Edit</button><button data-id="' + escapeHtml(g.id) + '" class="gi-done">' + (done ? 'Reopen' : 'Mark done') + '</button><button data-id="' + escapeHtml(g.id) + '" class="gi-del">Delete</button></div></div>';
   }).join('');
   el.querySelectorAll('.gi-done').forEach(function(b){ b.addEventListener('click', function(){ toggleGoalDone(b.dataset.id); }); });
+  el.querySelectorAll('.gi-edit').forEach(function(b){ b.addEventListener('click', function(){ editGoal(b.dataset.id); }); });
   el.querySelectorAll('.gi-del').forEach(function(b){ b.addEventListener('click', function(){ deleteGoal(b.dataset.id); }); });
 }
 function goalMsg(t, bad){ const e = document.getElementById('goalStatus'); e.textContent = t; e.style.color = bad ? 'var(--risk)' : 'var(--ink-faint)'; }
@@ -1302,16 +1314,27 @@ document.getElementById('addGoalBtn').addEventListener('click', async function()
   if(!supa || !currentUser || !storageAvailable){ goalMsg('Your workspace is still loading. Try again in a moment.', true); return; }
   const btn = document.getElementById('addGoalBtn'); btn.disabled = true; goalMsg('Saving…');
   try{
-    const res = await supa.from('goals').insert({ user_id: currentUser.id, kind: kind, title: title.slice(0,160), details: details ? details.slice(0,1000) : null }).select('*').single();
+    const res = await supa.from('goals').insert({ user_id: currentUser.id, kind: kind, title: title.slice(0,160), details: details ? details.slice(0,1000) : null, source: (document.getElementById('goalSource').value.trim() || null) && document.getElementById('goalSource').value.trim().slice(0,200) }).select('*').single();
     if(res.error) throw res.error;
     goalItems.unshift(res.data);
-    document.getElementById('goalTitle').value = ''; document.getElementById('goalDetails').value = '';
+    document.getElementById('goalTitle').value = ''; document.getElementById('goalDetails').value = ''; document.getElementById('goalSource').value = '';
     goalMsg('Saved. Octopus will use it whenever it is relevant.');
     renderGoals(); scheduleSnapshot();
   } catch(err){
     goalMsg(/limit/i.test(String(err && err.message)) ? 'You have reached 100 saved items. Delete one first.' : 'Could not save. Please try again.', true);
   } finally { btn.disabled = false; }
 });
+async function editGoal(id){
+  if(offlineMode){ notice('You are offline. Reconnect to change this.'); return; }
+  const g = goalItems.filter(function(x){ return x.id === id; })[0]; if(!g) return;
+  const t = window.prompt('Correct the title (max 160 characters):', g.title); if(t === null) return;
+  const d = window.prompt('Correct the details (max 1000 characters, blank to clear):', g.details || ''); if(d === null) return;
+  const title = t.trim().slice(0,160); if(!title){ goalMsg('A title is needed.', true); return; }
+  const patch = { title: title, details: d.trim() ? d.trim().slice(0,1000) : null, edited_at: new Date().toISOString() };
+  const res = await supa.from('goals').update(patch).eq('id', id);
+  if(res.error){ goalMsg('Could not update. Please try again.', true); return; }
+  Object.assign(g, patch); goalMsg('Updated.'); renderGoals(); scheduleSnapshot();
+}
 async function toggleGoalDone(id){
   if(offlineMode){ notice('You are offline. Reconnect to change this.'); return; }
   const g = goalItems.filter(function(x){ return x.id === id; })[0]; if(!g) return;

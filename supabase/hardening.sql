@@ -226,6 +226,8 @@ begin
   delete from public.memory_items where user_id = any(ids);
   delete from public.goals where user_id = any(ids);
   delete from public.case_shares where user_id = any(ids);
+  delete from public.tool_runs where user_id = any(ids);
+  delete from public.intention_events where user_id = any(ids);
   delete from public.intentions where user_id = any(ids);
   delete from public.api_usage where user_id = any(ids);
   delete from public.team_members where user_id = any(ids);
@@ -376,3 +378,46 @@ begin
 end $$;
 revoke all on function public.hos_public_metrics() from public, anon, authenticated;
 grant execute on function public.hos_public_metrics() to service_role;
+
+
+-- 11. v7: broader memory kinds, server-recorded events, single-use tool runs.
+alter table public.goals drop constraint if exists goals_kind_check;
+alter table public.goals add constraint goals_kind_check
+  check (kind in ('goal','project','note','preference','decision','reference'));
+alter table public.goals add column if not exists source text check (source is null or char_length(source) <= 200);
+alter table public.goals add column if not exists edited_at timestamptz;
+alter table public.intentions add column if not exists research jsonb;
+
+-- Events the SERVER observed (model calls, tool runs, permission checks). Users can read, never write.
+create table if not exists public.intention_events (
+  id bigserial primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  intention_id uuid references public.intentions on delete cascade,
+  kind text not null check (char_length(kind) between 1 and 40),
+  ok boolean not null default true,
+  detail jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists intention_events_by_case on public.intention_events (intention_id, id);
+alter table public.intention_events enable row level security;
+drop policy if exists "own events select" on public.intention_events;
+create policy "own events select" on public.intention_events for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.intention_events from anon, authenticated;
+
+-- One approval = one tool run. The unique approval_id makes replay impossible.
+create table if not exists public.tool_runs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  intention_id uuid references public.intentions on delete cascade,
+  approval_id bigint not null,
+  tool text not null,
+  target text,
+  status text not null default 'started' check (status in ('started','succeeded','failed')),
+  content_hash text,
+  created_at timestamptz not null default now(),
+  unique (approval_id, tool)
+);
+alter table public.tool_runs enable row level security;
+drop policy if exists "own tool_runs select" on public.tool_runs;
+create policy "own tool_runs select" on public.tool_runs for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.tool_runs from anon, authenticated;

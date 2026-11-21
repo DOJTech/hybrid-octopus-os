@@ -1,4 +1,6 @@
 const { api, callModelJson, languageInstruction, cleanText, boundedJson, fence, json } = require('./_common');
+const { recordEvent } = require('./_events');
+const { UUID_RE } = require('./_ledger');
 
 exports.handler = api(async function (ctx) {
   const intention = cleanText(ctx.body.intention, 400);
@@ -25,5 +27,6 @@ exports.handler = api(async function (ctx) {
   if (['low', 'medium', 'high'].indexOf(parsed.riskLevel) === -1) parsed.riskLevel = 'medium';
   parsed.requiresExtraConfirm = parsed.riskLevel === 'high';
   parsed.route = routed.route;
+  await recordEvent(ctx.supabase, ctx.user.id, UUID_RE.test(String(ctx.body.intentionId || '')) ? ctx.body.intentionId : null, 'recommend', true, { model: (parsed.route && parsed.route.model && parsed.route.model.id) || '' });
   return json(200, parsed);
 });
