@@ -14,6 +14,12 @@
 <h1>One core, built in layers</h1>
 <p class="lede">Human = authority. Octopus = intelligence. Privacy = boundary. Trust = relationship. Hybrid = connection.</p>
 
+<h2>Interactive map: how the parts talk to each other</h2>
+<p>Select any part to see what it does, what it receives and sends, which file implements it, and whether it is built. Press <b>Play a request</b> to watch one request travel through the system in order.</p>
+<div class="cta" style="margin:8px 0;"><button class="btn primary" id="playBtn">Play a request</button><button class="btn ghost" id="stopBtn">Stop</button><span id="flowMsg" class="act-status" role="status" aria-live="polite"></span></div>
+<div id="diagram" class="diag" role="group" aria-label="System map"></div>
+<div id="nodeInfo" class="honest" style="border-color:var(--signal);background:rgba(34,211,238,.05);" aria-live="polite">Select a part of the system.</div>
+
 <h2>Layers</h2>
 <div class="layer"><b>1 Experience</b> — static web app, installable, works offline for reading and ledger verification. Command Center, Case files, Memory, Trust Kernel, Run report.</div>
 <div class="layer"><b>2 Intelligence</b> — Intention and Understanding engines, recommendation, consequence preview, comparison, outcome and learning. Model router: fast and deep tiers, fallback, health-aware ordering, route record on every answer.</div>
@@ -40,7 +46,7 @@
 <p>Models are listed in one registry. Each job (understand, recommend, research, compare…) declares a tier. The router tries models in order with a time budget, records every attempt without storing prompt text, and demotes a model that keeps failing. Adding a provider means adding one registry entry.</p>
 
 <h2>Industry modules</h2>
-<div class="tw"><table class="t"><thead><tr><th>Module</th><th>Status</th><th>Note</th></tr></thead><tbody id="ind"><tr><td colspan="3">Loading…</td></tr></tbody></table></div>
+<div class="tw"><table class="t"><thead><tr><th>Module</th><th>Status</th><th>Note</th></tr></thead><tbody id="ind"></tbody></table></div>
 <p>A module adds domain vocabulary and checks on top of the shared core. Only Business has been exercised end to end.</p>
 
 <h2>Testing</h2>

@@ -14,7 +14,7 @@ function makeFake(seed) {
       const match = function (r) { return st.filters.every(function (f) { return f(r); }); };
       if (st.op === 'insert') {
         if (Array.isArray(st.rows)) { st.rows.forEach(function (r) { tables[name].push(Object.assign({ id: 'a-' + (idc++) }, r)); }); return { data: null, error: null }; }
-        const uniqs = name === 'email_dispatches' ? ['approval_id'] : name === 'case_shares' ? ['approval_id', 'token_hash'] : name === 'tool_runs' ? ['approval_id'] : [];
+        const uniqs = name === 'email_dispatches' ? ['approval_id'] : name === 'case_shares' ? ['approval_id', 'token_hash'] : name === 'tool_runs' ? ['approval_id'] : name === 'sandbox_controls' ? ['approval_id'] : [];
         for (let u = 0; u < uniqs.length; u++) { if (tables[name].some(function (r) { return r[uniqs[u]] === st.rows[uniqs[u]]; })) return { data: null, error: { code: '23505', message: 'duplicate' } }; }
         const row = Object.assign({ id: '00000000-0000-4000-8000-' + String(idc++).padStart(12, '0') }, st.rows);
         tables[name].push(row);

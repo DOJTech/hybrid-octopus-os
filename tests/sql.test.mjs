@@ -235,5 +235,19 @@ await db.exec(`insert into tool_runs(user_id,approval_id,tool) values ('${STALE3
 await db.exec('set role service_role;'); await db.query(`select hos_purge_stale_anonymous(30)`); await db.exec('reset role;');
 ok('v7: purge removes events and tool runs of abandoned workspaces', (await db.query(`select (select count(*) from intention_events where user_id='${STALE3}')+(select count(*) from tool_runs where user_id='${STALE3}') n`)).rows[0].n==0);
 
+// --- v8 (section 12): security-response tables
+await db.exec('reset role;');
+const EV='99999999-0000-4000-8000-000000000001';
+await db.exec(`insert into security_events(id,user_id,intention_id,scenario,title) values ('${EV}','${A}','${I1}','impossible_travel','Test event')`);
+await db.exec(`insert into sandbox_controls(user_id,event_id,approval_id,action,target) values ('${A}','${EV}','${EV}','force_signout','idp')`);
+ok('v8: one approval cannot create two controls', !(await tryq(`insert into sandbox_controls(user_id,event_id,approval_id,action,target) values ('${A}','${EV}','${EV}','monitor_only','w')`)).ok);
+await as(A,'a@x.com', async()=>{
+  ok('v8: owner reads own event and control', (await tryq(`select * from security_events`)).rows.length===1 && (await tryq(`select * from sandbox_controls`)).rows.length===1);
+  ok('v8: clients cannot forge events', !(await tryq(`insert into security_events(user_id,scenario,title) values ('${A}','x','forged')`)).ok);
+  ok('v8: clients cannot edit controls', !(await tryq(`update sandbox_controls set state='reverted'`)).ok || (await db.query(`select state from sandbox_controls`)).rows[0].state==='applied');
+});
+await as(B,'b@x.com', async()=>{ ok('v8: others cannot see events or controls', (await tryq(`select * from security_events`)).rows.length===0 && (await tryq(`select * from sandbox_controls`)).rows.length===0); });
+ok('v8: unknown event status rejected', !(await tryq(`update security_events set status='hacked'`)).ok);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

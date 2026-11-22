@@ -109,3 +109,9 @@ There is no login. Each browser gets a private anonymous workspace; the database
 - Security automation: `npm run check` (tests + SQL policy tests + `scripts/security-check.js`), `npm run audit`, CI workflow, SECURITY.md, security.txt.
 - Database: run `supabase/hardening.sql` again (new section 11).
 - Docs: `docs/QA_MATRIX.md`, `docs/DEMO_SCRIPT.md`. Browser test: `tests/e2e/v7.mjs` (needs Playwright installed).
+
+## v8 — investor journey
+- Security-response journey (`secops.js`, `_secops.js`, `public/secops.js`): simulated event -> AI understands and explains risk (you can correct it) -> recommends ONE action from a fixed allowed list (code-validated) -> you approve (approval text is bound to the action id) -> applied to a sandbox control plane -> server verifies six checks and fingerprints the evidence -> audit record (JSON download).
+- Interactive architecture map on `architecture.html` (select parts, play a request).
+- Database: run `supabase/hardening.sql` again (new section 12).
+- The event and the target systems are SIMULATED. Real identity-provider, firewall and payment connectors are roadmap.

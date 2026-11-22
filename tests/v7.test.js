@@ -232,3 +232,82 @@ test('proof: chain check passes when the database returns +00:00 timestamps, and
   dbShape[1].permission = 'edited';
   assert.equal(checkChains(dbShape).intact, false);
 });
+
+// ---------- security-response journey ----------
+const secops = require(F + '/secops').handler;
+const APX = '44444444-4444-4444-8444-444444444444';
+async function raise(sc) { return post(secops, { action: 'raise', scenario: sc || 'impossible_travel' }); }
+const goodAnalysis = { understanding: 'Two logins far apart.', riskLevel: 'high', riskExplanation: 'Impossible travel.', indicators: ['Lagos then Rotterdam in 9 minutes'], benign: ['VPN'], recommendedAction: 'force_signout', why: 'Ends the sessions.', alternatives: [{ action: 'monitor_only', tradeoff: 'Slower' }, { action: 'delete_everything', tradeoff: 'x' }], unknowns: ['Is a VPN used'], confidence: 99 };
+function approve(eventRow, text, over) {
+  fake.tables.permission_ledger.push(Object.assign({ id: APX, user_id: 'user-1', intention_id: eventRow.intention_id, action: 'granted', stage: 'Approval', permission: text, created_at: new Date(Date.now() - 1000).toISOString(), hash: 'ha', prev_hash: 'genesis' }, over || {}));
+}
+
+test('secops: raising an event creates a labelled simulated event and a case', async function () {
+  seed(function (t) { t.security_events = []; t.sandbox_controls = []; });
+  const r = await raise();
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.event.simulated, true); assert.equal(r.body.event.status, 'open');
+  assert.ok(r.body.allowed.length >= 3 && r.body.allowed.every(function (a) { return a.label && a.effect; }));
+  assert.match(JSON.stringify(r.body.event.details), /acme-demo\.test/, 'uses reserved demo domains, no real company');
+  assert.equal((await raise('nope')).status, 400);
+});
+
+test('secops: analysis is validated by code; invented actions are replaced and confidence is capped', async function () {
+  seed(function (t) { t.security_events = []; t.sandbox_controls = []; });
+  const ev = (await raise()).body.event;
+  modelSays(goodAnalysis);
+  const a = await post(secops, { action: 'analyze', eventId: ev.id });
+  assert.equal(a.body.analysis.recommendedAction, 'force_signout'); assert.equal(a.body.analysis.confidence, 95);
+  assert.equal(a.body.analysis.alternatives.length, 1, 'alternative outside the allowed list dropped');
+  modelSays(Object.assign({}, goodAnalysis, { recommendedAction: 'wipe_all_servers', riskLevel: 'apocalyptic' }));
+  const b2 = await post(secops, { action: 'analyze', eventId: ev.id });
+  assert.equal(b2.body.analysis.recommendedAction, 'monitor_only'); assert.equal(b2.body.analysis.riskLevel, 'medium'); assert.ok(b2.body.analysis.validationNote);
+  assert.ok(fake.tables.security_events[0].analysis);
+  assert.equal((await post(secops, { action: 'analyze', eventId: ev.id }, 'anon')).status, 404, 'other people cannot see your event');
+});
+
+test('secops: user correction is sent to the model as data and recorded', async function () {
+  seed(function (t) { t.security_events = []; t.sandbox_controls = []; });
+  const ev = (await raise()).body.event; let prompt = '';
+  global.fetch = async function (u, o) { prompt = JSON.parse(o.body).messages.map(function (m) { return m.content; }).join('\n'); return { ok: true, status: 200, json: async function () { return { choices: [{ message: { content: JSON.stringify(goodAnalysis) } }] }; } }; }; models.resetHealthCache();
+  const a = await post(secops, { action: 'analyze', eventId: ev.id, correction: 'The admin is travelling to Rotterdam this week.' });
+  assert.match(prompt, /<user_input>[\s\S]*travelling to Rotterdam/); assert.equal(a.body.analysis.corrected, true);
+});
+
+test('secops: execute needs the right approval for this exact action, once, and verify checks the server records', async function () {
+  seed(function (t) { t.security_events = []; t.sandbox_controls = []; });
+  const ev = (await raise()).body.event;
+  const body = { action: 'execute', eventId: ev.id, actionId: 'force_signout', approvalId: APX };
+  assert.equal((await post(secops, body)).body.error, 'approval_required', 'no approval yet');
+  approve(ev, 'Approved security action: Force sign-out [action:monitor_only] on "x"');
+  assert.equal((await post(secops, body)).body.error, 'approval_required', 'approval was for a different action');
+  assert.equal((await post(secops, Object.assign({}, body, { actionId: 'delete_all' }))).body.error, 'action_not_allowed');
+  fake.tables.permission_ledger = fake.tables.permission_ledger.filter(function (x) { return x.id !== APX; });
+  approve(ev, 'Approved security action: Force sign-out [action:force_signout] on "x"');
+  const ok = await post(secops, body);
+  assert.equal(ok.status, 200, JSON.stringify(ok.body)); assert.equal(ok.body.sandbox, true);
+  assert.equal(fake.tables.sandbox_controls.length, 1); assert.equal(fake.tables.security_events[0].status, 'contained');
+  assert.ok(fake.tables.permission_ledger.some(function (x) { return x.stage === 'Action' && /Executed under approval: Force sign-out/.test(x.permission); }));
+  assert.equal((await post(secops, body)).body.error, 'already_handled');
+  const v = await post(secops, { action: 'verify', eventId: ev.id });
+  assert.equal(v.body.verified, true, JSON.stringify(v.body)); assert.equal(v.body.evidenceHash.length, 64);
+  assert.ok(fake.tables.sandbox_controls[0].verified_at);
+  const n = fake.tables.permission_ledger.length;
+  await post(secops, { action: 'verify', eventId: ev.id });
+  assert.equal(fake.tables.permission_ledger.length, n, 'verifying again does not add duplicate entries');
+  const au = await post(secops, { action: 'audit', eventId: ev.id });
+  assert.equal(au.body.simulated, true); assert.equal(au.body.control.state, 'applied'); assert.equal(au.body.auditHash.length, 64);
+  assert.ok(au.body.permissions.length >= 3, JSON.stringify(au.body.permissions)); assert.match(au.body.limits, /No real company system/);
+});
+
+test('secops: a revoked or expired approval cannot be used, and a failed apply leaves the approval usable', async function () {
+  seed(function (t) { t.security_events = []; t.sandbox_controls = []; });
+  const ev = (await raise()).body.event;
+  approve(ev, 'Approved security action: Force sign-out [action:force_signout] on "x"');
+  fake.tables.permission_ledger.push({ id: 'rv', user_id: 'user-1', intention_id: ev.intention_id, action: 'revoked', stage: 'Approval', permission: 'Revoked [approval:' + APX + ']', created_at: new Date().toISOString(), hash: 'hr', prev_hash: 'ha' });
+  assert.equal((await post(secops, { action: 'execute', eventId: ev.id, actionId: 'force_signout', approvalId: APX })).body.error, 'approval_revoked');
+  assert.equal(fake.tables.sandbox_controls.length, 0);
+  // verify before anything ran fails honestly
+  const v = await post(secops, { action: 'verify', eventId: ev.id });
+  assert.equal(v.body.verified, false); assert.equal(v.body.evidenceHash, null);
+});

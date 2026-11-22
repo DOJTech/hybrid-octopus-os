@@ -15,6 +15,8 @@
 | 9 | Responsive | No horizontal scroll at 360/768/1280 on app and four pages | v7.mjs D | Check on a real phone |
 | 10 | Errors | Failed model/read leaves approval usable and records a failed event | v7.test.js | Turn off a key, observe message |
 | 11 | Auth | Anonymous cannot email or share; others cannot read your case (403) | backend/v5/v7 tests | Try with two accounts |
-| 12 | Data rights | Export and erase include new tables | sql purge test | Export then erase a test workspace |
+| 12 | Security journey | Event, analysis with correction, approval bound to the action, sandbox execution, six server checks, audit record, deny path | v7.test.js (secops), v7.mjs E | Run all four scenarios on production; try reusing an approval |
+| 13 | Architecture map | Every part selectable; unbuilt parts marked roadmap; Play works | v7.mjs F | Look at it on a phone |
+| 14 | Data rights | Export and erase include new tables | sql purge test | Export then erase a test workspace |
 
 Not covered: load/scale, real provider outages, email delivery to arbitrary domains, independent security review.

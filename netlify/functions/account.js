@@ -32,6 +32,8 @@ exports.handler = api(async function (ctx) {
       teamMemberships: await must(sb.from('team_members').select('*').eq('user_id', id), 'export_team_members'),
       teamsOwned: await must(sb.from('teams').select('*').eq('owner_id', id), 'export_teams'),
       serverEvents: await must(sb.from('intention_events').select('intention_id, kind, ok, detail, created_at').eq('user_id', id).order('created_at'), 'export_events').catch(function () { return []; }),
+      securityEvents: await must(sb.from('security_events').select('id, scenario, title, simulated, status, analysis, created_at').eq('user_id', id).order('created_at'), 'export_secevents').catch(function () { return []; }),
+      sandboxControls: await must(sb.from('sandbox_controls').select('event_id, action, target, state, applied_at, verified_at, evidence_hash').eq('user_id', id).order('applied_at'), 'export_controls').catch(function () { return []; }),
       toolRuns: await must(sb.from('tool_runs').select('intention_id, tool, target, status, content_hash, created_at').eq('user_id', id).order('created_at'), 'export_tool_runs').catch(function () { return []; }),
       emailsSent: await must(sb.from('email_dispatches').select('recipient, subject, status, created_at').eq('user_id', id).order('created_at'), 'export_emails').catch(function () { return []; }),
     };
@@ -52,6 +54,8 @@ exports.handler = api(async function (ctx) {
     await must(sb.from('team_members').delete().eq('user_id', id), 'delete_memberships');
     if (email) await must(sb.from('team_members').delete().eq('email', email.toLowerCase()), 'delete_invites');
     await must(sb.from('case_shares').delete().eq('user_id', id), 'delete_shares').catch(function () { return null; });
+    await must(sb.from('sandbox_controls').delete().eq('user_id', id), 'delete_controls').catch(function () { return null; });
+    await must(sb.from('security_events').delete().eq('user_id', id), 'delete_secevents').catch(function () { return null; });
     await must(sb.from('tool_runs').delete().eq('user_id', id), 'delete_tool_runs').catch(function () { return null; });
     await must(sb.from('intention_events').delete().eq('user_id', id), 'delete_events').catch(function () { return null; });
     await must(sb.from('email_dispatches').delete().eq('user_id', id), 'delete_dispatches').catch(function () { return null; });

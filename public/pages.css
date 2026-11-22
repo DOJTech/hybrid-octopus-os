@@ -30,3 +30,15 @@ table.t th{color:var(--ink-faint);font-weight:500;font-family:'IBM Plex Mono',mo
 .flow div b{display:block;color:var(--signal);font-family:'IBM Plex Mono',monospace;font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;margin-bottom:3px}
 .layer{border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:8px 0}
 .layer b{color:var(--signal)}
+
+.diag{display:flex;flex-direction:column;gap:6px;margin:10px 0}
+.drow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.dnode{text-align:left;background:var(--panel-raised);border:1px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--ink);font:inherit;cursor:pointer;position:relative;transition:border-color .2s, box-shadow .2s, transform .2s}
+.dnode b{display:block;font-size:.84rem}.dnode small{display:block;color:var(--ink-faint);font-size:.7rem;margin-top:2px}
+.dnode:hover,.dnode:focus-visible{border-color:var(--signal)}
+.dnode.sel{border-color:var(--signal);box-shadow:0 0 0 1px var(--signal)}
+.dnode.lit{border-color:var(--signal);box-shadow:0 0 22px rgba(34,211,238,.45);transform:translateY(-2px)}
+.dnode.rm{border-style:dashed;opacity:.8}
+.darrow{text-align:center;color:var(--signal);font-family:'IBM Plex Mono',monospace;font-size:.72rem;opacity:.7;min-height:1.2em}
+.darrow.lit{opacity:1;font-weight:600}
+@media (prefers-reduced-motion:reduce){.dnode{transition:none}}

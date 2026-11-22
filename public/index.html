@@ -60,6 +60,8 @@
           <div class="mm-h">Your workspace</div>
           <button class="mm-item" id="teamBtn" role="menuitem">Team (shared approvals)</button>
           <button class="mm-item" id="accountBtn" role="menuitem">My data and privacy controls</button>
+          <div class="mm-h">Investor demo</div>
+          <button class="mm-item" id="secDemoMenuBtn" role="menuitem">Security event, end to end</button>
           <div class="mm-h">About the product</div>
           <a class="mm-item" href="investors.html" role="menuitem">Investors</a>
           <a class="mm-item" href="architecture.html" role="menuitem">Architecture</a>
@@ -102,6 +104,7 @@
     <div class="howrow" aria-label="How it works">
       <span>1 Understand</span><i>→</i><span>2 Plan</span><i>→</i><span>3 You approve</span><i>→</i><span>4 Read and analyse</span><i>→</i><span>5 Evidence and report</span>
     </div>
+    <div class="demo-cta"><button class="btn primary" id="secDemoBtn">Watch the investor demo: a security event, end to end</button><span>Simulated event, real AI reasoning, real approval, verified audit record.</span></div>
     <p class="hero-links"><a href="investors.html">For investors</a> · <a href="architecture.html">How it is built</a> · <a href="security.html">Privacy and security</a> · <a href="proof.html">Live proof</a></p>
   </section>
 
@@ -467,6 +470,14 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="secModal" aria-labelledby="secTitle">
+  <div class="modal wide">
+    <div class="modal-head"><h3 id="secTitle">Security event response</h3><p><span class="chip warn">simulated event</span> The event and the systems it touches are simulated. The AI reasoning, your approval, the ledger, the server-side verification and the audit record are real.</p></div>
+    <div class="modal-body" id="secBody"></div>
+    <div class="modal-foot"><button class="btn ghost" id="secRestartBtn" style="margin-right:auto;">Start over</button><button class="btn ghost" id="secCloseBtn">Close</button></div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="reportModal" aria-labelledby="reportTitle">
   <div class="modal wide">
     <div class="modal-head"><h3 id="reportTitle">Run report</h3><p>Built only from records the server wrote: the ledger, model calls, tool runs. Nothing here is typed in by the page, so it cannot show activity that did not happen.</p></div>
@@ -528,5 +539,6 @@
 <script src="app.js" defer></script>
 <script src="features.js" defer></script>
 <script src="v7.js" defer></script>
+<script src="secops.js" defer></script>
 </body>
 </html>

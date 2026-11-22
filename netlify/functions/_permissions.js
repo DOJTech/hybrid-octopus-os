@@ -15,7 +15,8 @@ const { UUID_RE } = require('./_ledger');
 const MAX_AGE_MS = 30 * 60 * 1000;
 
 const SCOPES = {
-  email:    { label: 'Send one email',                      wording: null, not: /^Approved (sharing a read-only link|research on supplied sources)/,                                 risk: 'external message' },
+  email:    { label: 'Send one email',                      wording: null, not: /^Approved (sharing a read-only link|research on supplied sources|security action)/,                                 risk: 'external message' },
+  secops:   { label: 'Apply one security action',           wording: /^Approved security action/,            risk: 'changes a (sandbox) system' },
   share:    { label: 'Publish a read-only case link',       wording: /^Approved sharing a read-only link/,   risk: 'public link' },
   research: { label: 'Read sources you supplied',           wording: /^Approved research on supplied sources/, risk: 'outbound web read' },
 };

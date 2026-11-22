@@ -80,3 +80,6 @@ Added the public proof page and the operator self-check. Tests: 39 backend, 76 S
 
 ## v7 addendum
 Added a central permission verifier (approvals can no longer be spent on a different kind of action or after revocation), a network-safe page reader, server-written events, and automated security gates. Tests: 54 backend, 84 database-policy, 15 static security checks, 55 browser checks. All run against simulated services; nothing was run against live Groq, Supabase or Resend. Not done: independent penetration test; audit of the founder's earlier function files; model-output quality evaluation with real keys.
+
+## v8 addendum
+Added the security-response journey and interactive architecture map. Tests: 60 backend, 90 database-policy, 16 static security checks, 66 browser checks. Simulated services only; no live run. Fixed during this pass: public proof page falsely reported tampering because database timestamps were not normalised before hashing.

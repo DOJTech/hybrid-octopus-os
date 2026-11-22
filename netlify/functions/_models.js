@@ -37,6 +37,7 @@ const TASKS = {
   execute:     { need: 'fast', why: 'Turning an approved recommendation into short ordered steps is a light job for a fast model.' },
   outcome:     { need: 'fast', why: 'Summarising what the run log actually shows is a short, factual job for a fast model.' },
   research:    { need: 'fast', why: 'Reading supplied pages and pulling out quoted evidence must finish inside the platform time limit, so a fast model is used and every quote is then checked by code.' },
+  secops:      { need: 'fast', why: 'Triage of a security event has to answer quickly; the reply is limited to a fixed list of allowed actions that code validates.' },
   memory_check:{ need: 'fast', why: 'Spotting outdated or contradictory notes is a short comparison job for a fast model.' },
   learn:       { need: 'fast', why: 'Proposing one lesson from an outcome is a short job for a fast model.' },
   default:     { need: 'deep', why: 'No special routing rule, so the strongest available model is used.' },

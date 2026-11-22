@@ -226,6 +226,8 @@ begin
   delete from public.memory_items where user_id = any(ids);
   delete from public.goals where user_id = any(ids);
   delete from public.case_shares where user_id = any(ids);
+  delete from public.sandbox_controls where user_id = any(ids);
+  delete from public.security_events where user_id = any(ids);
   delete from public.tool_runs where user_id = any(ids);
   delete from public.intention_events where user_id = any(ids);
   delete from public.intentions where user_id = any(ids);
@@ -421,3 +423,43 @@ alter table public.tool_runs enable row level security;
 drop policy if exists "own tool_runs select" on public.tool_runs;
 create policy "own tool_runs select" on public.tool_runs for select using (auth.uid() = user_id);
 revoke insert, update, delete on public.tool_runs from anon, authenticated;
+
+
+-- 12. v8: security-response journey (simulated events, sandbox control plane).
+create table if not exists public.security_events (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  intention_id uuid references public.intentions on delete cascade,
+  scenario text not null check (char_length(scenario) between 1 and 40),
+  title text not null check (char_length(title) <= 200),
+  severity_hint text not null default 'medium' check (severity_hint in ('low','medium','high','critical')),
+  simulated boolean not null default true,
+  details jsonb not null default '{}'::jsonb,
+  analysis jsonb,
+  status text not null default 'open' check (status in ('open','contained','monitoring')),
+  created_at timestamptz not null default now()
+);
+create index if not exists security_events_by_user on public.security_events (user_id, created_at desc);
+alter table public.security_events enable row level security;
+drop policy if exists "own security_events select" on public.security_events;
+create policy "own security_events select" on public.security_events for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.security_events from anon, authenticated;
+
+-- The sandbox control plane: the "systems" the demo acts on. Written only by the server.
+create table if not exists public.sandbox_controls (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  event_id uuid not null references public.security_events on delete cascade,
+  approval_id uuid not null,
+  action text not null check (char_length(action) <= 60),
+  target text not null check (char_length(target) <= 200),
+  state text not null default 'applied' check (state in ('applied','reverted')),
+  applied_at timestamptz not null default now(),
+  verified_at timestamptz,
+  evidence_hash text,
+  unique (approval_id)
+);
+alter table public.sandbox_controls enable row level security;
+drop policy if exists "own sandbox_controls select" on public.sandbox_controls;
+create policy "own sandbox_controls select" on public.sandbox_controls for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.sandbox_controls from anon, authenticated;

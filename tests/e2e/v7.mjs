@@ -8,7 +8,19 @@ const U = { domain: 'business', objective: 'Decide whether to enter the Lagos fi
 const RES = { summary: 'Market growing.', findings: [{ claim: 'Mobile money grew', quote: 'Mobile money adoption grew quickly.', source: 'https://ok.example.com/', verified: true }], unverified: [{ claim: 'Invented', quote: 'x', source: null, verified: false }],
   sources: [{ url: 'https://ok.example.com/', host: 'ok.example.com', bytes: 900, sha256: 'a'.repeat(64), status: 'read' }, { url: 'https://127.0.0.1/', status: 'refused', reason: 'Raw IP addresses are refused.' }],
   recommendations: ['Check licensing'], risks: ['Regulation'], unknowns: ['Pricing'], verification: { quotesChecked: 2, quotesFoundInSource: 1 }, route: ROUTE };
+const EVT = { id: 'ev-1', intention_id: 'int-9', scenario: 'impossible_travel', title: 'Finance administrator signs in from two countries within 9 minutes', status: 'open', simulated: true, details: { account: 'finance.admin@acme-demo.test', logins: [{ city: 'Lagos' }, { city: 'Rotterdam' }] } };
+const ALLOWED = [{ id: 'force_signout', label: 'Force sign-out of the account', effect: 'All sessions end.' }, { id: 'monitor_only', label: 'Keep watching, take no action', effect: 'Watchlist only.' }];
+const ANALYSIS = { understanding: 'Two logins far apart in minutes.', riskLevel: 'high', riskExplanation: 'Impossible travel.', indicators: ['Lagos then Rotterdam'], benign: ['VPN'], recommendedAction: 'force_signout', why: 'Ends sessions.', alternatives: [{ action: 'monitor_only', tradeoff: 'Slower' }], unknowns: ['VPN use'], confidence: 80, corrected: false, route: ROUTE };
+const secops = (b) => ({
+  scenarios: { scenarios: [{ id: 'impossible_travel', title: EVT.title, severityHint: 'high' }, { id: 'large_payment', title: 'Large payment', severityHint: 'high' }] },
+  raise: { event: EVT, intentionId: 'int-9', allowed: ALLOWED },
+  analyze: { analysis: Object.assign({}, ANALYSIS, b.correction ? { corrected: true } : {}), allowed: ALLOWED },
+  execute: { executed: true, sandbox: true, control: { action: b.actionId, target: 'identity-provider (sandbox)', appliedAt: new Date().toISOString(), effect: 'All sessions end.' } },
+  verify: { verified: true, checks: [{ name: 'A control record exists for this event', ok: true }, { name: 'The ledger holds the matching execution entry', ok: true }], evidenceHash: 'e'.repeat(64), note: 'Checked by the server against its own records, not by the browser.' },
+  audit: { simulated: true, event: { title: EVT.title, status: 'contained' }, aiAssessment: { riskLevel: 'high', recommendedAction: 'force_signout', model: 'GPT OSS 120B', corrected: true }, permissions: [{ at: new Date().toISOString(), kind: 'granted', stage: 'Approval', text: 'Approved security action' }, { at: new Date().toISOString(), kind: 'granted', stage: 'Action', text: 'Executed under approval' }], control: { action: 'force_signout', target: 'idp', state: 'applied', verifiedAt: 'x' }, serverEvents: [{}, {}], limits: 'Simulated event and sandbox systems. No real company system was changed.', auditHash: 'a'.repeat(64) },
+}[b.action]);
 const fns = {
+  secops,
   understand: U, ledger: () => ({ id: 'ap-1', hash: 'h1' }),
   recommend: { headline: 'Run a small pilot first', confidence: 60, reasoning: ['r'], evidence: ['e'], risks: ['k'], alternatives: ['a'], contextUsed: [], contextOffered: [], route: ROUTE },
   consequence: { expected: 'ok', risks: 'low', alternatives: 'a', unknowns: 'u', permission: 'Read pages', riskLevel: 'low', route: ROUTE },
@@ -74,6 +86,36 @@ const fns = {
   await page.close();
 }
 
+// ---- E: investor journey, security event end to end
+{
+  const { page, errs, calls } = await newPage(browser, base, fns, { verified: true });
+  await page.goto(base + '/'); await page.waitForSelector('#bootGate', { state: 'hidden', timeout: 8000 }).catch(() => {});
+  await page.click('#secDemoBtn'); await page.waitForSelector('#secScn button');
+  R.ok('E1 scenarios are offered and labelled as simulated', (await page.textContent('#secBody')).includes('simulated'));
+  await page.click('#secScn button'); await page.waitForSelector('#secReanalyse', { timeout: 8000 });
+  let t = await page.textContent('#secBody');
+  R.ok('E2 event, AI understanding, risk, indicators, unknowns, model route shown', t.includes('Impossible travel') && t.includes('high') && t.includes('Lagos then Rotterdam') && t.includes('VPN use') && t.includes('Answered by'));
+  await page.fill('#secCorrection', 'The admin is travelling this week.'); await page.click('#secReanalyse'); await page.waitForSelector('#secApprove', { timeout: 8000 });
+  R.ok('E3 correction sent to the server and shown as included', calls.some(c => c.name === 'secops' && c.body.action === 'analyze' && /travelling/.test(c.body.correction || '')) && (await page.textContent('#secBody')).includes('includes your correction'));
+  R.ok('E4 recommendation is pre-selected and alternatives listed', await page.$eval('input[value=force_signout]', e => e.checked) && (await page.$$('input[name=secAct]')).length === 2);
+  await page.click('#secApprove'); await page.waitForSelector('#secAudit', { timeout: 8000 });
+  R.ok('E5a verification shows each server check', (await page.textContent('#secBody')).includes('A control record exists'));
+  await page.click('#secAudit'); await page.waitForSelector('#secDl', { timeout: 8000 });
+  const order = calls.filter(c => c.name === 'ledger' || c.name === 'secops').map(c => c.name + ':' + (c.body.action || ''));
+  R.ok('E5 approval recorded BEFORE execution, then verify, then audit', order.indexOf('ledger:granted') !== -1 && order.indexOf('ledger:granted') < order.indexOf('secops:execute') && order.indexOf('secops:execute') < order.indexOf('secops:verify') && order.indexOf('secops:verify') < order.indexOf('secops:audit'));
+  const ex = calls.find(c => c.name === 'secops' && c.body.action === 'execute');
+  R.ok('E6 execute carried the approval id and chosen action', ex.body.approvalId === 'ap-1' && ex.body.actionId === 'force_signout');
+  const ap = calls.find(c => c.name === 'ledger' && c.body.action === 'granted');
+  R.ok('E7 approval text binds the action id', /\[action:force_signout\]/.test(ap.body.permission));
+  t = await page.textContent('#secBody');
+  R.ok('E8 audit shows ledger entries, control, fingerprint and the simulation limit', t.includes('Permission ledger entries (2)') && t.includes('applied') && t.includes('a'.repeat(20)) && t.includes('No real company system'));
+  R.ok('E9 no console errors in the journey', errs.length === 0 || (console.log(errs), false));
+  await page.click('#secRestartBtn'); await page.waitForSelector('#secScn button');
+  await page.click('#secScn button'); await page.waitForSelector('#secDeny'); await page.click('#secDeny'); await page.waitForSelector('#secAudit');
+  R.ok('E10 deny records a denial and applies nothing', calls.some(c => c.name === 'ledger' && c.body.action === 'denied') && calls.filter(c => c.name === 'secops' && c.body.action === 'execute').length === 1);
+  await page.close();
+}
+
 // ---- B: every navigation item and link
 {
   const { page, errs } = await newPage(browser, base, fns, { verified: true });
@@ -113,6 +155,22 @@ for (const [p, must] of [['investors.html', 'Business model (proposed)'], ['secu
   await page.goto(base + '/team.html'); await page.waitForSelector('#ms tr'); 
   const t = await page.textContent('#ft');
   R.ok('C team page marks unbuilt features as roadmap, not working', /Healthcare[\s\S]*roadmap/.test(t));
+  await page.close();
+}
+
+// ---- F: interactive architecture map
+{
+  const { page, errs } = await newPage(browser, base, {}, {});
+  await page.goto(base + '/architecture.html'); await page.waitForSelector('.dnode');
+  R.ok('F1 map shows every part, with unbuilt parts marked roadmap', (await page.$$('.dnode')).length === 13 && (await page.$$('.dnode.rm')).length === 2);
+  await page.click('.dnode[data-k=router]');
+  R.ok('F2 selecting a part explains it and names its file', (await page.textContent('#nodeInfo')).includes('_models.js') && await page.$eval('.dnode[data-k=router]', e => e.classList.contains('sel')));
+  await page.click('.dnode[data-k=ind]');
+  R.ok('F3 roadmap parts are labelled roadmap in the detail panel', (await page.textContent('#nodeInfo')).includes('roadmap') && (await page.textContent('#nodeInfo')).includes('Not built'));
+  await page.click('#playBtn'); await page.waitForTimeout(1800);
+  R.ok('F4 playing a request lights a step and describes it', (await page.$$('.dnode.lit')).length >= 1 && /of 12/.test(await page.textContent('#flowMsg')));
+  await page.click('#stopBtn'); R.ok('F5 stop clears the highlight', (await page.$$('.dnode.lit')).length === 0);
+  R.ok('F6 no console errors on the map', errs.length === 0 || (console.log(errs), false));
   await page.close();
 }
 

@@ -49,7 +49,7 @@ const openFns = fs.readdirSync(FUNC_DIR).filter(function (n) { return /\.js$/.te
 check('functions without sign-in are only the known public ones', openFns.every(function (n) { return PUBLIC_OK.indexOf(n) !== -1; }), openFns.join(', '));
 
 // 5. real-world actions go through the central verifier
-['send-email.js', 'share-case.js', 'research.js'].forEach(function (n) { check(n + ' calls verifyApproval', /verifyApproval\(/.test(read(path.join(FUNC_DIR, n)))); });
+['send-email.js', 'share-case.js', 'research.js', 'secops.js'].forEach(function (n) { check(n + ' calls verifyApproval', /verifyApproval\(/.test(read(path.join(FUNC_DIR, n)))); });
 
 // 6. headers
 const toml = read(path.join(ROOT, 'netlify.toml'));
@@ -62,7 +62,7 @@ const sql = read(path.join(ROOT, 'supabase', 'hardening.sql'));
 const tables = (sql.match(/create table if not exists public\.(\w+)/g) || []).map(function (m) { return m.split('.')[1]; });
 const noRls = tables.filter(function (t) { return !new RegExp('alter table public\\.' + t + ' enable row level security').test(sql); });
 check('every table created in hardening.sql enables row level security (' + tables.length + ' tables)', !noRls.length, noRls.join(', '));
-check('server-written tables deny client writes', /revoke insert, update, delete on public\.intention_events/.test(sql) && /revoke insert, update, delete on public\.tool_runs/.test(sql));
+check('server-written tables deny client writes', ['intention_events', 'tool_runs', 'security_events', 'sandbox_controls'].every(function (t) { return new RegExp('revoke insert, update, delete on public\\.' + t).test(sql); }));
 
 // 8. honesty in public copy
 const claims = files.filter(function (f) { return /public[\\/].*\.(html|js)$/.test(f); }).filter(function (f) { return /100% secure|unhackable|unbreakable|military[- ]grade|guaranteed secure/i.test(read(f)); }).map(rel);
