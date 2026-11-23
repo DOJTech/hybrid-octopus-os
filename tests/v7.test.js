@@ -56,6 +56,12 @@ test('fetch: private, loopback, link-local and mapped addresses are detected', f
   ['127.0.0.1', '10.0.0.5', '172.16.0.1', '192.168.0.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fe80::1', 'fd00::1', '::ffff:10.0.0.1', '::ffff:7f00:1', '224.0.0.1'].forEach(function (ip) { assert.equal(fetchMod.isPrivateIp(ip), true, ip); });
   ['8.8.8.8', '93.184.216.34', '2606:4700::1111'].forEach(function (ip) { assert.equal(fetchMod.isPrivateIp(ip), false, ip); });
 });
+test('fetch: tricky IPv6 forms that embed or tunnel to private IPv4 are refused, ordinary global addresses are allowed', function () {
+  ['64:ff9b::7f00:1', '2002:7f00:1::', '::127.0.0.1', '::ffff:0:7f00:1', 'fec0::1', '2001::1', 'garbage'].forEach(function (ip) { assert.equal(fetchMod.isPrivateIp(ip), true, ip); });
+  ['2606:4700::1111', '2a00:1450:4009:81f::200e', '::ffff:8.8.8.8'].forEach(function (ip) { assert.equal(fetchMod.isPrivateIp(ip), false, ip); });
+  assert.throws(function () { fetchMod.validateUrl('https://localhost./'); }, { code: 'host_refused' });
+  assert.throws(function () { fetchMod.validateUrl('https://intranet./'); }, { code: 'host_refused' });
+});
 test('fetch: a public name that resolves to a private address is refused (DNS trick)', async function () {
   await assert.rejects(fetchMod.safeFetch('https://evil.example.com/', fakeDeps({ 'evil.example.com': { dns: [{ address: '10.0.0.8', family: 4 }] } })), { code: 'private_address' });
   await assert.rejects(fetchMod.safeFetch('https://mixed.example.com/', fakeDeps({ 'mixed.example.com': { dns: [{ address: '93.184.216.34', family: 4 }, { address: '127.0.0.1', family: 4 }] } })), { code: 'private_address' });
@@ -214,6 +220,7 @@ test('report: is built only from server-written rows and says what is not done',
   assert.equal(r.body.toolsAndModels.modelsUsed.m1, 1); assert.equal(r.body.failed.length, 1);
   assert.ok(r.body.incomplete.some(function (x) { return /no recorded outcome/.test(x); })); assert.ok(r.body.incomplete.some(function (x) { return /not finished/.test(x); }));
   assert.equal(r.body.reportHash.length, 64);
+  assert.ok(r.body.dataUsed && Array.isArray(r.body.dataUsed.webPagesRead) && Array.isArray(r.body.dataUsed.emailsSentTo) && r.body.dataUsed.sentToModelProviders.includes('m1'));
   assert.equal((await post(report, { intentionId: INT }, 'anon')).status, 403);
   assert.equal((await post(report, { intentionId: 'bad' })).status, 400);
 });

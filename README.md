@@ -115,3 +115,11 @@ There is no login. Each browser gets a private anonymous workspace; the database
 - Interactive architecture map on `architecture.html` (select parts, play a request).
 - Database: run `supabase/hardening.sql` again (new section 12).
 - The event and the target systems are SIMULATED. Real identity-provider, firewall and payment connectors are roadmap.
+
+
+## Live verification, model quality, function audit
+See `docs/LIVE_VERIFICATION.md` (`npm run live-check`, `npm run eval:quality`, `npm run audit:functions`) and `docs/SECURITY_REVIEW.md` (internal review, not independent).
+
+
+## v9 interface
+New light theme with automatic dark mode (`public/ui.css`), phone bottom navigation, simplified start screen, self-hosted Bricolage Grotesque and Figtree fonts. Background animation removed.

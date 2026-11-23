@@ -463,7 +463,7 @@ async function runUnderstanding(){
   renderUnderstandingLoading();
   document.getElementById('confirmUnderstandingBtn').style.display = 'none';
   document.getElementById('retryUnderstandingBtn').style.display = 'none';
-  document.getElementById('liveBadge').textContent = 'live reasoning call — reasoning now…';
+  document.getElementById('liveBadge').textContent = 'AI is thinking…';
   document.getElementById('liveBadge').style.color = 'var(--ink-dim)';
 
   try{
@@ -477,7 +477,7 @@ async function runUnderstanding(){
     const parsed = await callFn('understand', { intention: session.intention, language: selectedLanguage, intentionId: session.intentionRowId || undefined });
     session.understanding = parsed;
     session.domain = parsed.domain;
-    document.getElementById('liveBadge').textContent = 'live reasoning call — reasoned live';
+    document.getElementById('liveBadge').textContent = 'Answered live by AI';
     document.getElementById('liveBadge').style.color = 'var(--signal)';
     document.getElementById('confirmUnderstandingBtn').style.display = '';
     renderUnderstanding();
@@ -497,7 +497,7 @@ async function runUnderstanding(){
       } catch(err){ console.error('failed to save intention row', err); }
     }
   } catch(err){
-    document.getElementById('liveBadge').textContent = 'live call failed: ' + (err && err.message ? err.message : 'unknown error');
+    document.getElementById('liveBadge').textContent = 'AI call failed: ' + (err && err.message ? err.message : 'unknown error');
     document.getElementById('liveBadge').style.color = 'var(--risk)';
     ['f-objective','f-context','f-outcome','f-timeline','f-resources'].forEach(function(id){
       document.getElementById(id).value = 'Nothing to show — the live call failed, nothing here is templated as a fallback.';

@@ -27,17 +27,40 @@ function ipv4Private(ip) {
     (a === 198 && b === 51 && p[2] === 100) || (a === 203 && b === 0 && p[2] === 113) || a >= 224;
 }
 
+function expandV6(ip) {
+  // Returns 8 numeric groups, or null if it cannot be parsed. Handles :: and a trailing dotted IPv4.
+  let s = ip.toLowerCase().split('%')[0];
+  const v4 = s.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    const o = v4[1].split('.').map(Number);
+    if (o.some(function (n) { return !(n >= 0 && n <= 255); })) return null;
+    s = s.slice(0, -v4[1].length) + ((o[0] << 8) | o[1]).toString(16) + ':' + ((o[2] << 8) | o[3]).toString(16);
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  const head = halves[0] ? halves[0].split(':') : [];
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  const fill = halves.length === 2 ? 8 - head.length - tail.length : 0;
+  if (fill < 0 || (halves.length === 1 && head.length !== 8)) return null;
+  const g = head.concat(new Array(fill).fill('0'), tail).map(function (x) { return parseInt(x, 16); });
+  return g.length === 8 && g.every(function (n) { return n >= 0 && n <= 0xffff; }) ? g : null;
+}
+
+// IPv6 is allowed ONLY if it is ordinary global unicast (2000::/3), not one of the ranges that
+// embed or tunnel to other addresses (6to4, Teredo, NAT64, documentation), and any IPv4 mapped
+// into it is itself public. Everything unparseable is refused.
 function isPrivateIp(ip) {
   const v = net.isIP(ip);
   if (v === 4) return ipv4Private(ip);
-  if (v === 6) {
-    const s = ip.toLowerCase();
-    const mapped = s.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return ipv4Private(mapped[1]);
-    if (/^::ffff:[0-9a-f]{1,4}:[0-9a-f]{1,4}$/.test(s)) return true;
-    return s === '::' || s === '::1' || /^f[cd]/.test(s) || /^fe[89ab]/.test(s) || /^ff/.test(s) || /^2001:0?db8/.test(s) || /^64:ff9b/.test(s) || /^(0{0,4}:){2,}/.test(s) && s.split(':').slice(0, 5).every(function (x) { return !x || /^0+$/.test(x); });
-  }
-  return true;
+  if (v !== 6) return true;
+  const g = expandV6(ip);
+  if (!g) return true;
+  const mapped = g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0xffff;
+  if (mapped) return ipv4Private([g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join('.'));
+  if ((g[0] & 0xe000) !== 0x2000) return true;           // not 2000::/3 (covers ::, ::1, fc00::/7, fe80::/10, fec0::/10, ff00::/8, 64:ff9b::, ::ffff:0:x)
+  if (g[0] === 0x2002) return true;                        // 6to4
+  if (g[0] === 0x2001 && (g[1] === 0 || g[1] === 0xdb8)) return true; // Teredo, documentation
+  return false;
 }
 
 function validateUrl(raw) {
@@ -46,7 +69,7 @@ function validateUrl(raw) {
   if (u.protocol !== 'https:') throw new FetchRefused('https_only', 'Only https:// addresses can be read.');
   if (u.username || u.password) throw new FetchRefused('credentials_in_url', 'Addresses with a username or password are refused.');
   if (u.port && u.port !== '443') throw new FetchRefused('port_refused', 'Only the standard https port is allowed.');
-  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const host = u.hostname.replace(/^\[|\]$/g, '').replace(/\.+$/, '');
   if (net.isIP(host)) throw new FetchRefused('ip_literal', 'Raw IP addresses are refused. Use a normal website name.');
   if (!host.includes('.') || /\.(local|internal|localhost|lan|home|corp)$/i.test(host) || host.length > 253) throw new FetchRefused('host_refused', 'That host name is not allowed.');
   if (String(raw).length > 800) throw new FetchRefused('bad_url', 'That address is too long.');

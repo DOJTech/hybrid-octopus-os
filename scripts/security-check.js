@@ -32,7 +32,7 @@ check('browser files never mention server secrets', !clientLeaks.length, clientL
 
 // 3. dangerous constructs
 const bad = [];
-files.filter(function (f) { return /\.(js|mjs)$/.test(f) && !/scripts[\\/]security-check|tests[\\/]/.test(f); }).forEach(function (f) {
+files.filter(function (f) { return /\.(js|mjs)$/.test(f) && !/scripts[\\/](security-check|audit-function)|tests[\\/]/.test(f); }).forEach(function (f) {
   const t = read(f);
   if (/\beval\s*\(/.test(t) || /new Function\s*\(/.test(t)) bad.push(rel(f) + ': eval/new Function');
   if (/child_process/.test(t)) bad.push(rel(f) + ': child_process');

@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-21",
+  "updated": "2026-11-23",
   "product": "Hybrid Octopus OS",
   "tagline": "A human-controlled intelligence layer: it remembers your context, uses several AI models, and acts only with your recorded approval.",
   "contact": "hybridoctopusos@gmail.com",
@@ -62,6 +62,10 @@
     },
     {
       "title": "Guarded real actions: email send and share link",
+      "status": "done"
+    },
+    {
+      "title": "Interface v9: light and dark themes, phone bottom navigation, automated accessibility sweep (WCAG A and AA, zero violations on every page and main dialog)",
       "status": "done"
     },
     {

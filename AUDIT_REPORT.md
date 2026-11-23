@@ -83,3 +83,7 @@ Added a central permission verifier (approvals can no longer be spent on a diffe
 
 ## v8 addendum
 Added the security-response journey and interactive architecture map. Tests: 60 backend, 90 database-policy, 16 static security checks, 66 browser checks. Simulated services only; no live run. Fixed during this pass: public proof page falsely reported tampering because database timestamps were not normalised before hashing.
+
+
+## v8.1 addendum
+Added live-check script (verified against the real handlers locally: 43/43), model quality eval, function scanner, internal security review (two web-reader weaknesses fixed) and an XSS injection test. Production use of real keys is still unverified until the owner runs `docs/LIVE_VERIFICATION.md`.

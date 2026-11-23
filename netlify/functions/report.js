@@ -34,6 +34,15 @@ exports.handler = api(async function (ctx) {
   if (row.status !== 'completed') incomplete.push('The case is marked "' + (row.status || 'unknown') + '", not completed.');
   const research = row.research || null;
 
+  const und = events.filter(function (e) { return e.kind === 'understand'; }).pop();
+  const dataUsed = {
+    objective: 'The objective text you entered for this case.',
+    memoryItemsOffered: und && und.detail ? (und.detail.memoryOffered || 0) : 0,
+    memoryItemsUsed: und && und.detail ? (und.detail.memoryUsed || 0) : 0,
+    webPagesRead: research && research.sources ? research.sources.filter(function (s) { return s.status === 'ok' || s.sha256; }).map(function (s) { return s.url; }) : [],
+    emailsSentTo: mails.filter(function (m) { return m.status === 'sent'; }).map(function (m) { return m.recipient; }),
+    sentToModelProviders: Object.keys(models),
+  };
   const report = {
     generatedAt: new Date().toISOString(),
     requested: { text: cleanText(row.intention, 400), createdAt: row.created_at, domain: row.domain || null },
@@ -42,6 +51,7 @@ exports.handler = api(async function (ctx) {
       denied: denied.length, revoked: revoked.map(function (x) { return { text: x.permission, at: x.created_at }; }),
     },
     toolsAndModels: { modelsUsed: models, toolRuns: runs.map(function (r) { return { tool: r.tool, status: r.status, at: r.created_at }; }), emailsSent: mails.filter(function (m) { return m.status === 'sent'; }).length },
+    dataUsed: dataUsed,
     actionsPerformed: actions.map(function (x) { return { text: x.permission, at: x.created_at, ledgerHash: x.hash }; }),
     succeeded: events.filter(function (e) { return e.ok; }).length,
     failed: failed,

@@ -3,9 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Privacy and security · Hybrid Octopus OS</title>
 <meta name="description" content="What data Hybrid Octopus OS collects, why, where it is stored, how it is protected, who can see it, and how you remove it.">
-<meta name="theme-color" content="#050810">
-<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pages.css"><link rel="icon" href="favicon.svg" type="image/svg+xml">
-</head><body><div class="bg-field"></div>
+<meta name="theme-color" content="#F3F6F5">
+<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="pages.css"><link rel="stylesheet" href="ui.css"><link rel="icon" href="favicon.svg" type="image/svg+xml">
+</head><body>
 <main class="pg">
 <div class="pg-top"><a href="/"><b>◉ Hybrid Octopus OS</b> — open the app</a>
 <div class="links"><a href="investors.html">Investors</a><a href="architecture.html">Architecture</a><a href="security.html">Privacy and security</a><a href="team.html">Team</a><a href="proof.html">Live proof</a></div></div>
@@ -15,7 +15,7 @@
 <p class="lede">This page describes how the system is actually built. We make no absolute-security claims: no system is immune to attack, and nothing here is a promise beyond the architecture described.</p>
 
 <h2>Your data, plainly</h2>
-<div class="tw"><table class="t"><thead><tr><th>Data</th><th>Why</th><th>Where</th><th>Who can access</th><th>Retention and removal</th></tr></thead><tbody>
+<div class="tw" tabindex="0" role="region" aria-label="Table, scrollable"><table class="t"><thead><tr><th>Data</th><th>Why</th><th>Where</th><th>Who can access</th><th>Retention and removal</th></tr></thead><tbody>
 <tr><td>What you type as an intention and the answers at each stage</td><td>To run the stages and show your case files</td><td>Supabase Postgres (database), per-user rows</td><td>You; teammates only if you run the case as a team. Row-level security enforces this in the database.</td><td>Until you delete. Erase everything under My data.</td></tr>
 <tr><td>Goals, notes, preferences, decisions, lessons</td><td>Your saved context, used only when relevant</td><td>Same</td><td>You</td><td>Edit, export or delete any item; switch it off per run.</td></tr>
 <tr><td>Permission ledger</td><td>Proof of what you approved</td><td>Same, written only by server functions</td><td>You</td><td>Hash-chained. Erased with your account.</td></tr>
