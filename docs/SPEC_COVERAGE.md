@@ -38,3 +38,5 @@ simulated and says so on screen; everything after it is real. **Not built** = no
 - Independent penetration test.
 - Anurag's earlier function files (not supplied, so unaudited).
 - Model answer quality beyond what code can check.
+
+| Presentation mode (guided full-screen demo) | real UI over the real demo flow | public/secops.js, public/index.html | tests/e2e/present.mjs |

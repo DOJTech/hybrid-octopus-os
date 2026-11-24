@@ -123,3 +123,6 @@ See `docs/LIVE_VERIFICATION.md` (`npm run live-check`, `npm run eval:quality`, `
 
 ## v9 interface
 New light theme with automatic dark mode (`public/ui.css`), phone bottom navigation, simplified start screen, self-hosted Bricolage Grotesque and Figtree fonts. Background animation removed.
+
+## Presentation mode (v9.4)
+Open the app, choose More, then Presentation mode (or visit `/?present=1`). It runs the security demo full screen with a caption for each step. The alert is simulated and labelled; the AI analysis, approval, ledger entry, action record, checks and audit record are real. Press Escape to exit.

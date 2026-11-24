@@ -406,12 +406,24 @@ drop policy if exists "own events select" on public.intention_events;
 create policy "own events select" on public.intention_events for select using (auth.uid() = user_id);
 revoke insert, update, delete on public.intention_events from anon, authenticated;
 
+-- FIX (v9.3): approval ids are uuids. An earlier version of this file created approval_id as bigint,
+-- which made every research run and every security-demo execution fail. No valid row can exist in
+-- that older table (every insert was refused), so it is safe to replace it.
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'tool_runs'
+               and column_name = 'approval_id' and data_type <> 'uuid') then
+    drop table public.tool_runs;
+  end if;
+end $$;
+
 -- One approval = one tool run. The unique approval_id makes replay impossible.
 create table if not exists public.tool_runs (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users on delete cascade,
   intention_id uuid references public.intentions on delete cascade,
-  approval_id bigint not null,
+  approval_id uuid not null,
   tool text not null,
   target text,
   status text not null default 'started' check (status in ('started','succeeded','failed')),
@@ -463,3 +475,13 @@ alter table public.sandbox_controls enable row level security;
 drop policy if exists "own sandbox_controls select" on public.sandbox_controls;
 create policy "own sandbox_controls select" on public.sandbox_controls for select using (auth.uid() = user_id);
 revoke insert, update, delete on public.sandbox_controls from anon, authenticated;
+
+-- ---------------------------------------------------------------- install check
+-- The last result shows one row per required table. Every row must say ok = true.
+select t.name as required_table, (to_regclass('public.' || t.name) is not null) as ok
+from (values ('intentions'),('permission_ledger'),('memory_items'),('api_usage'),('ip_usage'),('model_stats'),('email_dispatches'),
+             ('teams'),('team_members'),('goals'),('case_shares'),('intention_events'),('tool_runs'),('security_events'),
+             ('sandbox_controls')) as t(name)
+union all
+select 'tool_runs.approval_id is uuid', exists (select 1 from information_schema.columns where table_schema='public' and table_name='tool_runs' and column_name='approval_id' and data_type='uuid')
+order by 1;

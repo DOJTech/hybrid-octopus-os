@@ -9,7 +9,22 @@
   var STEPS = ['Event', 'AI understands', 'Recommendation', 'Approval', 'Execution', 'Verification', 'Audit record'];
   var scenarios = null;
 
-  function stepper(n) { return '<div class="sec-steps" aria-label="Progress">' + STEPS.map(function (t, i) { return '<span class="' + (i + 1 < n ? 'done' : i + 1 === n ? 'on' : '') + '">' + (i + 1) + ' ' + t + '</span>'; }).join('') + '</div>'; }
+  var CAPTIONS = [
+    'A security alert arrives. It is simulated. Everything that happens next is real.',
+    'The AI reads the alert, rates the risk, and says what it cannot know. You can correct it.',
+    'The AI may only choose from a fixed list of safe actions. Code checks that its choice is on the list. Then an authorised person decides.',
+    'Nothing happens until an authorised person approves. The approval is written to the tamper-evident ledger first.',
+    'The server checks the approval is real, recent, yours and unused, then applies the action.',
+    'Six server-side checks confirm the action really took effect.',
+    'One record ties the alert, the AI reasoning, the approval and the result together, with a fingerprint so any change shows.'
+  ];
+  function caption(n) { var s = $('pbStep'), c = $('pbCap'); if (s && c) { s.textContent = 'Step ' + n + ' of ' + STEPS.length + ': ' + STEPS[n - 1]; c.textContent = CAPTIONS[n - 1] || ''; } }
+  function present(on) {
+    var m = $('secModal'); m.classList.toggle('presenting', !!on); $('presentBar').hidden = !on;
+    document.body.classList.toggle('presenting-now', !!on);
+    if (!on) { try { if (document.fullscreenElement) document.exitFullscreen(); } catch (e) { /* ignore */ } }
+  }
+  function stepper(n) { caption(n); return '<div class="sec-steps" aria-label="Progress">' + STEPS.map(function (t, i) { return '<span class="' + (i + 1 < n ? 'done' : i + 1 === n ? 'on' : '') + '">' + (i + 1) + ' ' + t + '</span>'; }).join('') + '</div>'; }
   function body(h) { $('secBody').innerHTML = h; $('secBody').scrollTop = 0; }
   function fail(e, step) { return '<div class="sec-box"><h4>That did not work</h4><p>' + esc(e && e.message ? e.message : 'Something went wrong.') + '</p><div class="sec-row"><button class="btn" id="secRetry">Try again</button></div></div>'; }
   function actById(id) { return (S.allowed || []).filter(function (a) { return a.id === id; })[0] || { label: id, effect: '' }; }
@@ -122,11 +137,15 @@
   }
 
   ['secDemoBtn', 'secDemoMenuBtn'].forEach(function (id) { var b = $(id); if (b) b.addEventListener('click', open); });
-  $('secCloseBtn').addEventListener('click', function () { $('secModal').classList.remove('open'); });
+  $('secCloseBtn').addEventListener('click', function () { $('secModal').classList.remove('open'); present(false); });
+  var pm = $('presentMenuBtn'); if (pm) pm.addEventListener('click', function () { var d = $('moreMenu'); if (d) d.open = false; present(true); open(); });
+  $('pbExit').addEventListener('click', function () { present(false); });
+  $('pbFull').addEventListener('click', function () { try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch (e) { /* not supported */ } });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && $('secModal').classList.contains('presenting')) present(false); });
   $('secRestartBtn').addEventListener('click', function () { S = null; start(); });
   $('secModal').addEventListener('click', function (e) { if (e.target.id === 'secModal') $('secModal').classList.remove('open'); });
 })();
 // Deep link used by the Investors page: /?demo=security
 (function () {
-  try { if (/[?&]demo=security\b/.test(location.search)) setTimeout(function () { var b = document.getElementById('secDemoBtn'); if (b) b.click(); }, 1500); } catch (e) { /* ignore */ }
+  try { if (/[?&]present=1\b/.test(location.search)) setTimeout(function () { var b = document.getElementById('presentMenuBtn'); if (b) b.click(); }, 1500); else if (/[?&]demo=security\b/.test(location.search)) setTimeout(function () { var b = document.getElementById('secDemoBtn'); if (b) b.click(); }, 1500); } catch (e) { /* ignore */ }
 })();

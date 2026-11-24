@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="description" content="Hybrid Octopus OS: an AI planning agent that never acts without your recorded approval.">
 <meta name="theme-color" content="#F4F7F6" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#08141C" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#050E15">
 <script src="vendor/supabase.js" defer></script>
 </head>
 <body>
@@ -64,6 +64,7 @@
           </select></div>
           <div class="mm-h">Investor demo</div>
           <button class="mm-item" id="secDemoMenuBtn">Security event, end to end</button>
+          <button class="mm-item" id="presentMenuBtn">Presentation mode (large, full screen)</button>
           <div class="mm-h">About the product</div>
           <a class="mm-item" href="investors.html">Investors</a>
           <a class="mm-item" href="architecture.html">Architecture</a>
@@ -484,6 +485,10 @@
 <div class="modal-overlay" id="secModal" aria-labelledby="secTitle">
   <div class="modal wide">
     <div class="modal-head"><h3 id="secTitle">Security event response</h3><p><span class="chip warn">simulated event</span> The event and the systems it touches are simulated. The AI reasoning, your approval, the ledger, the server-side verification and the audit record are real.</p></div>
+    <div class="present-bar" id="presentBar" hidden>
+      <div class="pb-text"><span class="pb-step" id="pbStep"></span><span class="pb-cap" id="pbCap"></span></div>
+      <div class="pb-actions"><button class="btn" id="pbFull" type="button">Full screen</button><button class="btn ghost" id="pbExit" type="button">Exit presentation</button></div>
+    </div>
     <div class="modal-body" id="secBody"></div>
     <div class="modal-foot"><button class="btn ghost" id="secRestartBtn" style="margin-right:auto;">Start over</button><button class="btn ghost" id="secCloseBtn">Close</button></div>
   </div>

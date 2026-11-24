@@ -221,17 +221,17 @@ await as(A,'a@x.com', async()=>{
   ok('v7: new memory kinds accepted', (await tryq(`insert into goals(title,kind,source) values('Prefers short emails','preference','told Octopus')`)).ok && (await tryq(`insert into goals(title,kind) values('Chose Supabase','decision')`)).ok);
   ok('v7: unknown kind still rejected', !(await tryq(`insert into goals(title,kind) values('x','secret')`)).ok);
   ok('v7: clients cannot write server events', !(await tryq(`insert into intention_events(user_id,kind) values('${A}','forged')`)).ok);
-  ok('v7: clients cannot write tool runs', !(await tryq(`insert into tool_runs(user_id,approval_id,tool) values('${A}',1,'research')`)).ok);
+  ok('v7: clients cannot write tool runs', !(await tryq(`insert into tool_runs(user_id,approval_id,tool) values('${A}','11111111-1111-4111-8111-111111111111','research')`)).ok);
 });
 await db.exec(`insert into intention_events(user_id,intention_id,kind,detail) values ('${A}','${I1}','research','{"step":"read"}')`);
-await db.exec(`insert into tool_runs(user_id,intention_id,approval_id,tool) values ('${A}','${I1}',42,'research')`);
-ok('v7: one approval cannot run the same tool twice', !(await tryq(`insert into tool_runs(user_id,intention_id,approval_id,tool) values ('${A}','${I1}',42,'research')`)).ok);
+await db.exec(`insert into tool_runs(user_id,intention_id,approval_id,tool) values ('${A}','${I1}','22222222-2222-4222-8222-222222222222','research')`);
+ok('v7: one approval cannot run the same tool twice', !(await tryq(`insert into tool_runs(user_id,intention_id,approval_id,tool) values ('${A}','${I1}','22222222-2222-4222-8222-222222222222','research')`)).ok);
 await as(A,'a@x.com', async()=>{ ok('v7: owner reads own events', (await tryq(`select * from intention_events`)).rows.length===1); });
 await as(B,'b@x.com', async()=>{ ok('v7: others cannot read events or tool runs', (await tryq(`select * from intention_events`)).rows.length===0 && (await tryq(`select * from tool_runs`)).rows.length===0); });
 const STALE3='88888888-0000-0000-0000-000000000009';
 await db.exec(`insert into auth.users(id,email,is_anonymous,created_at) values ('${STALE3}',null,true,now()-interval '300 days')`);
 await db.exec(`insert into intention_events(user_id,kind) values ('${STALE3}','x')`);
-await db.exec(`insert into tool_runs(user_id,approval_id,tool) values ('${STALE3}',7,'research')`);
+await db.exec(`insert into tool_runs(user_id,approval_id,tool) values ('${STALE3}','${STALE3}','research')`);
 await db.exec('set role service_role;'); await db.query(`select hos_purge_stale_anonymous(30)`); await db.exec('reset role;');
 ok('v7: purge removes events and tool runs of abandoned workspaces', (await db.query(`select (select count(*) from intention_events where user_id='${STALE3}')+(select count(*) from tool_runs where user_id='${STALE3}') n`)).rows[0].n==0);
 
@@ -248,6 +248,20 @@ await as(A,'a@x.com', async()=>{
 });
 await as(B,'b@x.com', async()=>{ ok('v8: others cannot see events or controls', (await tryq(`select * from security_events`)).rows.length===0 && (await tryq(`select * from sandbox_controls`)).rows.length===0); });
 ok('v8: unknown event status rejected', !(await tryq(`update security_events set status='hacked'`)).ok);
+
+// --- v9.3: approval ids are uuids (a bigint column made research and the demo fail on production)
+await db.exec('reset role;');
+const AP='abcdefab-0000-4000-8000-00000000abcd';
+ok('v9.3: tool run accepts a real approval uuid', (await tryq(`insert into tool_runs(user_id,intention_id,approval_id,tool,target,status) values ('${A}','${I1}','${AP}','secops','force_signout','started')`)).ok);
+const dupe = await tryq(`insert into tool_runs(user_id,intention_id,approval_id,tool,target,status) values ('${A}','${I1}','${AP}','secops','x','started')`);
+ok('v9.3: the same approval cannot run the same tool twice (23505)', !dupe.ok && /duplicate|unique/i.test(dupe.err||''));
+// an install made from the old file had approval_id bigint: running the file again must repair it
+await db.exec('drop table tool_runs; create table tool_runs(id uuid primary key default gen_random_uuid(), user_id uuid not null, intention_id uuid, approval_id bigint not null, tool text not null, target text, status text not null default \'started\', content_hash text, created_at timestamptz not null default now(), unique(approval_id, tool));');
+await db.exec(fs.readFileSync(dir+'hardening.sql','utf8'));
+ok('v9.3: re-running hardening.sql repairs a bigint tool_runs table', (await db.query(`select data_type from information_schema.columns where table_name='tool_runs' and column_name='approval_id'`)).rows[0].data_type==='uuid');
+ok('v9.3: repaired table accepts a uuid approval', (await tryq(`insert into tool_runs(user_id,intention_id,approval_id,tool,status) values ('${A}','${I1}','${AP}','research','started')`)).ok);
+const chk = await db.query(`select required_table, ok from (select t.name as required_table, (to_regclass('public.' || t.name) is not null) as ok from (values ('tool_runs'),('security_events'),('sandbox_controls'),('intention_events')) as t(name)) q`);
+ok('v9.3: install check finds the new tables', chk.rows.every(r=>r.ok===true));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);
