@@ -40,3 +40,6 @@ simulated and says so on screen; everything after it is real. **Not built** = no
 - Model answer quality beyond what code can check.
 
 | Presentation mode (guided full-screen demo) | real UI over the real demo flow | public/secops.js, public/index.html | tests/e2e/present.mjs |
+| Official octopus background, responsive, readable | real | public/ui.css, public/img/ | tests/e2e/bgcontrast.mjs |
+| Homepage identity line and two paths (prototype, architecture) | real | public/index.html, public/home.js | tests/e2e/buttons.mjs |
+| Evidence pack (offline-verifiable ledger file) | real | public/evidence.js | tests/e2e/evidence.mjs |

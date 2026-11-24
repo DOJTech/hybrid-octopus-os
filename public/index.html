@@ -81,8 +81,11 @@
 
   <section class="stage visible" data-stage="0">
     <div class="intention-hero">
+      <p class="hero-id"><b>Hybrid Octopus OS</b> A Human-Centric Living Intelligence Layer.</p>
       <h1>What do you want to get done?</h1>
       <p class="sub">Say it in your own words. Octopus plans it with you and asks before anything important happens.</p>
+      <p class="philo">AI can reason, but it does not automatically have authority. Recommendations are not approvals. Actions run only inside what you allow, and outcomes are checked before they are called done.</p>
+      <div class="paths"><a class="btn primary" href="#intentionInput" id="pathProto">Explore the working prototype</a><a class="btn ghost" href="architecture.html" id="pathTech">Understand the technology and architecture</a></div>
       <div class="intention-box">
         <textarea id="intentionInput" placeholder="For example: decide whether to open a second shop by March" maxlength="220"></textarea>
         <div class="intention-actions">
@@ -251,8 +254,8 @@
 
   <section class="stage" data-stage="6">
     <div class="eyebrow">Stage 6 of 8 · Action</div>
-    <h2>Executing the approved plan.</h2>
-    <p class="lede">You authorized this. You can still pause it.</p>
+    <h2>Walking through the approved plan.</h2>
+    <p class="lede">This walkthrough changes nothing outside the app. Real actions below run only after their own approval. You can pause it.</p>
     <div class="exec-panel">
       <div id="realEmailPanel" style="display:none;margin-bottom:16px;padding:14px;border:1px solid var(--line);border-radius:8px;">
         <div style="font-family:'Figtree',system-ui,sans-serif;font-size:0.68rem;letter-spacing:0;color:var(--ink-faint);margin-bottom:8px;">Real action: this sends an actual email</div>
@@ -328,6 +331,7 @@
     </div>
     <div class="btn-row">
       <button class="btn primary" id="approveLearningBtn">Approve this learning</button>
+      <button class="btn" id="retryLearningBtn" style="display:none">Retry</button>
       <button class="btn ghost" id="skipLearningBtn">Don't remember this</button>
     </div>
     <div class="btn-row" id="newIntentionRow" style="display:none;">
@@ -417,6 +421,7 @@
       <button class="btn ghost" id="receiptSaveBtn" style="margin-right:8px;" title="Download a small proof of where your ledger stands right now">Save receipt</button>
       <button class="btn ghost" id="receiptCheckBtn" style="margin-right:8px;" title="Check today's ledger against a receipt you saved earlier">Check receipt</button>
       <input type="file" id="receiptFile" accept="application/json,.json" style="display:none">
+      <button class="btn ghost" id="evidenceBtn" style="margin-right:8px;" title="Download one file that anyone can open to re-check your ledger on their own device">Evidence pack</button>
       <button class="btn ghost" id="exportCsvBtn" style="margin-right:8px;">Export CSV</button>
       <button class="btn ghost" id="exportPdfBtn" style="margin-right:8px;">Export PDF report</button>
       <button class="btn ghost" id="clearLedgerBtn" style="margin-right:auto;">Erase ledger</button>
@@ -554,6 +559,8 @@
 <script src="app.js" defer></script>
 <script src="features.js" defer></script>
 <script src="v7.js" defer></script>
+<script src="evidence.js" defer></script>
+<script src="home.js" defer></script>
 <script src="secops.js" defer></script>
 </body>
 </html>

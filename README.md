@@ -126,3 +126,7 @@ New light theme with automatic dark mode (`public/ui.css`), phone bottom navigat
 
 ## Presentation mode (v9.4)
 Open the app, choose More, then Presentation mode (or visit `/?present=1`). It runs the security demo full screen with a caption for each step. The alert is simulated and labelled; the AI analysis, approval, ledger entry, action record, checks and audit record are real. Press Escape to exit.
+
+## Evidence pack and signature background (v9.5)
+- **Evidence pack** (Trust Kernel, Evidence pack button): downloads one self-contained HTML file with the person's chained ledger entries and a verifier that re-computes every SHA-256 hash in the opener's own browser, with no account and no network. A built-in button shows what tampering looks like on an in-memory copy. It proves order and no edits inside the chain; it does not prove the action's outcome, and newer entries removed from the end are only caught by a saved receipt. Code: `public/evidence.js`, test: `tests/e2e/evidence.mjs`.
+- **Signature background:** the supplied octopus image is used on every page (`public/ui.css`). Wide screens use the full image, portrait screens a crop centred on the octopus (`public/img/`). Both use cover sizing under a dark overlay (measured: about 99 percent of background pixels give at least 4.8 to 1 contrast for secondary text; `tests/e2e/bgcontrast.mjs`). Cards and tables stay solid. The untouched original is `source-assets/octopus-original.webp`.

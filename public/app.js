@@ -459,7 +459,24 @@ beginBtn.addEventListener('click', function(){
 });
 document.getElementById('retryUnderstandingBtn').addEventListener('click', runUnderstanding);
 
+// Guard against double clicks: a second Retry while a request is running must not send another one.
+let understandingBusy = false;
 async function runUnderstanding(){
+  if(understandingBusy) return;
+  understandingBusy = true;
+  try{ await runUnderstandingInner(); } finally { understandingBusy = false; }
+}
+// An answer that is missing parts must be shown as a failure, never as a success with blanks.
+function understandingProblem(u){
+  if(!u || typeof u !== 'object') return 'The AI returned nothing usable.';
+  ['objective','context','outcome','timeline','resources','missing'].forEach(function(k){ if(typeof u[k] !== 'string') u.__bad = k; });
+  if(u.__bad){ const k = u.__bad; delete u.__bad; return 'The AI answer was incomplete (missing ' + k + ').'; }
+  if(!Array.isArray(u.constraints) || !Array.isArray(u.risks) || !Array.isArray(u.capabilities)) return 'The AI answer was incomplete (missing lists).';
+  if(u.capabilities.some(function(c){ return !CAPABILITY_META[c]; })) return 'The AI named a capability this app does not know.';
+  return '';
+}
+
+async function runUnderstandingInner(){
   renderUnderstandingLoading();
   document.getElementById('confirmUnderstandingBtn').style.display = 'none';
   document.getElementById('retryUnderstandingBtn').style.display = 'none';
@@ -475,6 +492,8 @@ async function runUnderstanding(){
       } catch(e0){ console.error('could not create case row early', e0); }
     }
     const parsed = await callFn('understand', { intention: session.intention, language: selectedLanguage, intentionId: session.intentionRowId || undefined });
+    const problem = understandingProblem(parsed);
+    if(problem) throw new Error(problem + ' Press Retry.');
     session.understanding = parsed;
     session.domain = parsed.domain;
     document.getElementById('liveBadge').textContent = 'Answered live by AI';
@@ -544,6 +563,7 @@ document.getElementById('confirmUnderstandingBtn').addEventListener('click', fun
   session.understanding.timeline = document.getElementById('f-timeline').value;
   session.understanding.resources = document.getElementById('f-resources').value;
   session.capabilities = session.understanding.capabilities.slice();
+  session.recommendation = null; session.consequence = null; // confirmed understanding may have changed: ask again
   var ans = document.getElementById('f-answers'); session.understanding.answers = ans ? ans.value.trim().slice(0, 600) : '';
   runOrchestration();
   goToStage(2);
@@ -581,62 +601,71 @@ function layoutConstellation(){
   document.getElementById('constIntentionLabel').textContent = session.intention.length > 40 ? session.intention.slice(0,40)+'…' : session.intention;
 }
 
+// Stage 2 shows only what is really happening: the capabilities Understanding selected,
+// then one line per real server request (recommendation, then consequence preview).
+// Nothing here is a timed animation presented as work, and no step is marked done before it is.
+let orchestrationBusy = false;
 async function runOrchestration(){
+  if(orchestrationBusy) return;
+  orchestrationBusy = true;
+  try{ await runOrchestrationInner(); } finally { orchestrationBusy = false; }
+}
+async function runOrchestrationInner(){
   layoutConstellation();
   const log = document.getElementById('orchLog');
   log.innerHTML = '';
   document.getElementById('orchContinueRow').style.display = 'none';
-  await sleep(300);
-  // These nodes visualize the capabilities Understanding genuinely selected
-  // live — nothing here is a fixed per-domain list anymore.
-  for(let i=0;i<session.capabilities.length;i++){
-    const cap = session.capabilities[i];
-    const node = document.getElementById('node-'+cap);
-    const line = document.getElementById('line-'+cap);
-    node.classList.add('active'); line.classList.add('active');
+  const caps = session.capabilities.filter(function(c){ return CAPABILITY_META[c]; });
+  caps.forEach(function(cap){
+    const node = document.getElementById('node-'+cap), line = document.getElementById('line-'+cap);
+    if(node){ node.classList.remove('done'); node.classList.add('active'); }
+    if(line) line.classList.add('active');
     const row = document.createElement('div');
     row.className = 'line';
-    row.innerHTML = '<span class="chk">▸</span>'+CAPABILITY_META[cap].log+'…';
+    row.innerHTML = '<span class="chk">•</span>Capability needed: ' + escapeHtml(CAPABILITY_META[cap].label);
     log.appendChild(row);
-    await sleep(500);
-    node.classList.remove('active'); node.classList.add('done');
-    row.classList.add('done');
-    row.innerHTML = '<span class="chk">✓</span>'+CAPABILITY_META[cap].log+', done.';
+  });
+  function step(text){
+    const row = document.createElement('div');
+    row.className = 'line';
+    row.innerHTML = '<span class="chk">▸</span>' + escapeHtml(text);
+    log.appendChild(row);
+    return { ok: function(t){ row.classList.add('done'); row.innerHTML = '<span class="chk">✓</span>' + escapeHtml(t); },
+             fail: function(t){ row.innerHTML = '<span class="chk">✕</span>' + escapeHtml(t); } };
   }
-  const statusRow = document.createElement('div');
-  statusRow.className = 'line';
-  statusRow.id = 'orchReasoningRow';
-  log.appendChild(statusRow);
-
-  const thinkingPhases = [
-    'Weighing what you actually asked for…',
-    'Checking what has worked for you before…',
-    'Drafting the strongest single recommendation…',
-    'Stress-testing it for what could go wrong…',
-  ];
-  let phaseIdx = 0;
-  statusRow.innerHTML = '<span class="chk">▸</span>' + thinkingPhases[0];
-  const phaseTimer = setInterval(function(){
-    phaseIdx = (phaseIdx + 1) % thinkingPhases.length;
-    statusRow.innerHTML = '<span class="chk">▸</span>' + thinkingPhases[phaseIdx];
-  }, 1100);
-
+  let current = null;
   try{
-    session.recommendation = await callFn('recommend', { intention: session.intention, understanding: session.understanding, language: selectedLanguage, useContext: contextEnabled() });
-    session.consequence = await callFn('consequence', { intention: session.intention, recommendation: session.recommendation, language: selectedLanguage });
-    clearInterval(phaseTimer);
-    statusRow.innerHTML = '<span class="chk">✓</span>Live recommendation ready.';
+    if(!session.recommendation){
+      current = step('Asking the AI for a recommendation…');
+      session.recommendation = await callFn('recommend', { intention: session.intention, understanding: session.understanding, language: selectedLanguage, useContext: contextEnabled() });
+      current.ok('Recommendation received.');
+    }
+    if(!session.consequence){
+      current = step('Asking the AI for a consequence preview…');
+      session.consequence = await callFn('consequence', { intention: session.intention, recommendation: session.recommendation, language: selectedLanguage });
+      current.ok('Consequence preview received.');
+    }
+    caps.forEach(function(cap){
+      const node = document.getElementById('node-'+cap);
+      if(node){ node.classList.remove('active'); node.classList.add('done'); }
+    });
     document.getElementById('orchContinueRow').style.display = 'flex';
   } catch(err){
-    clearInterval(phaseTimer);
-    statusRow.innerHTML = '<span class="chk">✕</span>Live call failed: '+escapeHtml(err && err.message ? err.message : 'unknown error');
+    caps.forEach(function(cap){
+      const node = document.getElementById('node-'+cap), line = document.getElementById('line-'+cap);
+      if(node) node.classList.remove('active');
+      if(line) line.classList.remove('active');
+    });
+    const msg = 'Live call failed: ' + (err && err.message ? err.message : 'unknown error');
+    if(current) current.fail(msg); else { const r = document.createElement('div'); r.className = 'line'; r.innerHTML = '<span class="chk">✕</span>' + escapeHtml(msg); log.appendChild(r); }
     const retryRow = document.createElement('div');
     retryRow.className = 'btn-row';
     retryRow.style.marginTop = '14px';
     const retryBtn = document.createElement('button');
     retryBtn.className = 'btn ghost';
+    retryBtn.id = 'retryOrchestrationBtn';
     retryBtn.textContent = '↻ Retry';
-    retryBtn.addEventListener('click', function(){ retryRow.remove(); statusRow.remove(); runOrchestration(); });
+    retryBtn.addEventListener('click', function(){ if(orchestrationBusy) return; retryRow.remove(); runOrchestration(); });
     retryRow.appendChild(retryBtn);
     log.appendChild(retryRow);
   }
@@ -895,7 +924,15 @@ document.getElementById('stopExecBtn').addEventListener('click', async function(
 
 // Calls the real outcome and learning functions back-to-back, grounded only
 // in the actual execLog for this run (or its absence, if rejected/stopped).
+let outcomeBusy = false;
 async function runOutcomeAndLearning(flags){
+  if(outcomeBusy) return;
+  outcomeBusy = true;
+  session.lastOutcomeFlags = flags;
+  try{ await runOutcomeAndLearningInner(flags); } finally { outcomeBusy = false; }
+}
+async function runOutcomeAndLearningInner(flags){
+  let outcomeFailed = false;
   try{
     session.outcome = await callFn('outcome', {
       intention: session.intention,
@@ -907,13 +944,16 @@ async function runOutcomeAndLearning(flags){
       language: selectedLanguage,
     });
   } catch(err){
+    outcomeFailed = true;
     session.outcome = { expected: session.consequence ? session.consequence.expected : '', actual: 'Live outcome call failed: ' + (err && err.message ? err.message : 'unknown error'), succeeded: '', failed: '' };
   }
   renderOutcome();
   try{
+    // Never ask for a lesson from an outcome that was not actually produced.
+    if(outcomeFailed) throw new Error('the outcome step failed, so there is nothing to learn from yet');
     session.learning = await callFn('learn', { intention: session.intention, outcome: session.outcome, language: selectedLanguage });
   } catch(err){
-    session.learning = { pattern: 'Live learning call failed: ' + (err && err.message ? err.message : 'unknown error'), proposal: 'Nothing to propose — retry from the Trust Kernel button once the connection is fixed.' };
+    session.learning = { failed: true, pattern: 'Live learning call failed: ' + (err && err.message ? err.message : 'unknown error'), proposal: 'Nothing to propose — retry from the Trust Kernel button once the connection is fixed.' };
   }
   session.learning.domain = session.domain;
   renderLearning();
@@ -940,6 +980,7 @@ document.getElementById('toLearningBtn').addEventListener('click', function(){
 function renderLearning(){
   const l = session.learning;
   const chain = document.getElementById('learnChain');
+  const failed = !!l.failed;
   chain.innerHTML =
     '<div class="learn-step"><span class="ls-num">01</span><div class="ls-body"><h4>Outcome captured</h4><p>'+escapeHtml(session.outcome.actual)+'</p></div></div>' +
     '<div class="learn-step"><span class="ls-num">02</span><div class="ls-body"><h4>Pattern identified</h4><p>'+escapeHtml(l.pattern)+'</p></div></div>' +
@@ -947,10 +988,17 @@ function renderLearning(){
     '<div class="learn-step"><span class="ls-num">04</span><div class="ls-body"><h4>Your approval</h4><p>Nothing is remembered from this until you approve it below.</p></div></div>';
   document.getElementById('learnApprovalText').innerHTML = 'Required permission: <b>remember this pattern and use it to shape future recommendations for similar intentions.</b>';
   document.getElementById('newIntentionRow').style.display = 'none';
-  document.getElementById('approveLearningBtn').style.display = '';
+  document.getElementById('approveLearningBtn').style.display = failed ? 'none' : '';
+  document.getElementById('retryLearningBtn').style.display = failed ? '' : 'none';
+  if(failed) document.getElementById('learnApprovalText').textContent = 'Nothing can be remembered from this run yet. Retry, or choose not to remember it.';
   document.getElementById('skipLearningBtn').style.display = '';
 }
+document.getElementById('retryLearningBtn').addEventListener('click', function(){
+  document.getElementById('retryLearningBtn').style.display = 'none';
+  runOutcomeAndLearning(session.lastOutcomeFlags || {});
+});
 document.getElementById('approveLearningBtn').addEventListener('click', async function(){
+  if(!session.learning || session.learning.failed) return; // a failed or missing lesson is never saved
   if(memoryEnabled){
     const item = {
       text: session.learning.proposal,
@@ -1077,6 +1125,7 @@ async function regenerateCurrentStageLanguage(){
     if(currentStage === 1){
       await runUnderstanding();
     } else {
+      session.recommendation = null; session.consequence = null; // new language: ask again
       await runOrchestration();
       if(currentStage === 3) renderRecommendation();
       if(currentStage === 4) renderConsequence();
