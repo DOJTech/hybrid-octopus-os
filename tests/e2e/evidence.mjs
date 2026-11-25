@@ -1,20 +1,20 @@
-import { createRequire } from 'module';
+import os from 'os'; import path from 'path';
 import fs from 'fs';
 import crypto from 'crypto';
-const require = createRequire('/tmp/pwlink/');
-const { chromium } = require('playwright');
+import { chromium, firefox, webkit } from 'playwright';
+const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'hos-ev-'));
 globalThis.window = {}; globalThis.document = { addEventListener(){} };
 await import(new URL('../../public/evidence.js', import.meta.url).href);
 const E = window.HOS_evidence;
 function mk(n){ const rows=[]; let prev='genesis'; for(let i=0;i<n;i++){ const r={user_id:'u1',intention_id:i%2?'i1':null,action:'granted',stage:'send_email',permission:'Send <b>"x"</b> </script>',created_at:new Date(1790000000000+i*1000).toISOString(),prev_hash:prev}; r.hash=crypto.createHash('sha256').update(JSON.stringify({user_id:r.user_id,intention_id:r.intention_id,action:r.action,stage:r.stage,permission:r.permission,created_at:r.created_at,prev_hash:r.prev_hash})).digest('hex'); prev=r.hash; rows.push(r);} return rows; }
 const good = mk(5); const bad = mk(5); bad[2].permission='changed';
-fs.writeFileSync('/tmp/ev/good.html', E.buildPack(good,'2026-11-24T00:00:00Z'));
-fs.writeFileSync('/tmp/ev/bad.html', E.buildPack(bad,'2026-11-24T00:00:00Z'));
-const b = await chromium.launch(); const p = await b.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(String(e)));
-await p.goto('file:///tmp/ev/good.html'); await p.waitForFunction(()=>document.getElementById('out').className);
+fs.writeFileSync(path.join(TMP,'good.html'), E.buildPack(good,'2026-11-24T00:00:00Z'));
+fs.writeFileSync(path.join(TMP,'bad.html'), E.buildPack(bad,'2026-11-24T00:00:00Z'));
+const b = await ({ firefox, webkit, chromium }[process.env.PW_BROWSER] || chromium).launch(process.env.PW_BROWSER ? {} : { args: ['--no-sandbox'] }); const p = await b.newPage(); const errs=[]; p.on('pageerror',e=>errs.push(String(e)));
+await p.goto('file://' + path.join(TMP,'good.html')); await p.waitForFunction(()=>document.getElementById('out').className);
 console.log('good:', await p.textContent('#out'), 'rows', await p.locator('#rows tr').count());
 await p.click('#tamper'); await p.waitForTimeout(300); console.log('tamper:', await p.textContent('#out'));
-await p.goto('file:///tmp/ev/bad.html'); await p.waitForFunction(()=>document.getElementById('out').className);
+await p.goto('file://' + path.join(TMP,'bad.html')); await p.waitForFunction(()=>document.getElementById('out').className);
 console.log('bad:', await p.textContent('#out'));
 console.log('script injection ran?', await p.evaluate(()=>document.querySelectorAll('#rows b').length), 'errors', errs);
 await b.close();

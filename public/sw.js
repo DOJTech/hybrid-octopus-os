@@ -3,7 +3,7 @@
 // shell offline. Pages and scripts are fetched network first, so a new
 // deploy always shows up immediately; the cache is only the fallback.
 // Server functions and Supabase are never cached.
-var V = 'hos-v16';
+var V = 'hos-v17';
 var SHELL = ['/', '/index.html', '/app.css', '/ui.css', '/app.js', '/features.js', '/v7.js', '/evidence.js', '/home.js', '/img/octopus-wide.webp', '/img/octopus-portrait.webp', '/secops.js', '/pages.css', '/vendor/supabase.js', '/vendor/jspdf.umd.min.js', '/favicon.svg', '/manifest.webmanifest'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(V).then(function (c) { return Promise.all(SHELL.map(function (u) { return c.add(u).catch(function () {}); })); }).then(function () { return self.skipWaiting(); }));
