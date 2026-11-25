@@ -1,5 +1,5 @@
 import { serve, launch, newPage } from './harness.mjs'; import fs from 'fs';
-const src = fs.readFileSync(new URL('./v7.mjs', import.meta.url),'utf8');
+const src = fs.readFileSync('/tmp/pwlink/e2e/v7.mjs','utf8');
 const { srv, base } = await serve(); const browser = await launch();
 const fix = src.slice(src.indexOf('const U ='), src.indexOf('// ---- A:'));
 const fns = new Function('ROUTE', fix + '; return fns;')({ model: { id: 'm', label: 'x', where: 'cloud', tier: 'fast' }, ms: 1, why: 'x', fallbackUsed: false, demoted: [] });

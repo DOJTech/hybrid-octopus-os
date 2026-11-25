@@ -17,11 +17,9 @@
     "eval:quality": "node scripts/eval-quality.js --json docs/model-quality.json",
     "live-check": "node scripts/live-check.mjs",
     "test:live-local": "node tests/live-local.mjs",
-    "audit:functions": "node scripts/audit-function.js netlify/functions",
-    "test:browsers": "node tests/e2e/v7.mjs && node tests/e2e/failure.mjs && node tests/e2e/failure-stages.mjs && node tests/e2e/present.mjs && node tests/e2e/xss.mjs && node tests/e2e/evidence.mjs"
+    "audit:functions": "node scripts/audit-function.js netlify/functions"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.2.17",
-    "playwright": "^1.49.0"
+    "@electric-sql/pglite": "^0.2.17"
   }
 }

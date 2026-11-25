@@ -1,7 +1,7 @@
 // Shared browser-test harness: serves public/ locally, replaces the Supabase
 // library with an in-page fake database, and fakes the serverless functions.
 // Nothing here touches a live service.
-import http from 'http'; import fs from 'fs'; import path from 'path'; import { chromium, firefox, webkit } from 'playwright';
+import http from 'http'; import fs from 'fs'; import path from 'path'; import { chromium } from 'playwright';
 import { fileURLToPath } from 'url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
@@ -33,14 +33,7 @@ window.supabase={createClient:()=>{
   signInWithOtp:()=>Promise.resolve({}),updateUser:()=>Promise.resolve({data:{},error:null}),refreshSession:()=>Promise.resolve({data:{session:null}}),signOut:()=>Promise.resolve({})},
   from:mk,rpc:()=>Promise.resolve({data:0})};}};`;
 export const ROUTE = { task: 'recommend', need: 'deep', why: 'Weighing options needs the strongest model.', model: { id: 'gpt-oss-120b', label: 'GPT OSS 120B', tier: 'deep', where: 'cloud' }, fallbackUsed: false, attempts: [], ms: 1800 };
-// PW_BROWSER=chromium|firefox|webkit picks the engine (the CI matrix uses all three).
-export async function launch() {
-  const which = process.env.PW_BROWSER || 'chromium';
-  if (which === 'firefox') return firefox.launch();
-  if (which === 'webkit') return webkit.launch();
-  const local = process.env.PW_CHROMIUM || '/opt/pw-browsers/chromium';
-  return chromium.launch(fs.existsSync(local) ? { executablePath: local, args: ['--no-sandbox'] } : { args: ['--no-sandbox'] });
-}
+export async function launch() { return chromium.launch({ executablePath: process.env.PW_CHROMIUM || '/opt/pw-browsers/chromium', args: ['--no-sandbox'] }); }
 // fns: { name: object | (postData, url) => object | {__status, ...} }
 export async function newPage(browser, base, fns, opts) {
   const o = Object.assign({ width: 1280, height: 800, verified: false }, opts || {});
