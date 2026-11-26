@@ -43,3 +43,6 @@ simulated and says so on screen; everything after it is real. **Not built** = no
 | Official octopus background, responsive, readable | real | public/ui.css, public/img/ | tests/e2e/bgcontrast.mjs |
 | Homepage identity line and two paths (prototype, architecture) | real | public/index.html, public/home.js | tests/e2e/buttons.mjs |
 | Evidence pack (offline-verifiable ledger file) | real | public/evidence.js | tests/e2e/evidence.mjs |
+| Evidence in eight groups, assumptions and contradictions | Real | `research.js`, `v7.js` | v7.test.js, e2e/v7.mjs A8b |
+| Case files: search, rename, guarded delete | Real | `features.js`, `hardening.sql` | e2e/casefiles.mjs, sql tests |
+| Team: remove member, cancel invite, leave | Real | `app.js` | sql tests, e2e/team.mjs |

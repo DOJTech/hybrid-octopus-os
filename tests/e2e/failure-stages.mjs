@@ -64,4 +64,18 @@ for (const t of ['outcome', 'learn']) {
   ok(t + ': no script errors', h.errs.filter(noise).length === 0);
   await page.context().close();
 }
+// Verification status is computed by code
+{
+  const h = await drive('__none__', 'toLearningBtn'); const { page } = h;
+  await page.waitForSelector('#toLearningBtn', { state: 'visible', timeout: 15000 }).catch(() => {});
+  const t = await page.textContent('#oc-status');
+  ok('verification status: a walkthrough with no real action is UNVERIFIED, not success', /UNVERIFIED/.test(t) && !/SUCCESSFUL/.test(t));
+  await page.context().close();
+}
+{
+  const h = await drive('outcome', 'toLearningBtn'); const { page } = h;
+  await page.waitForSelector('#toLearningBtn', { state: 'visible', timeout: 15000 }).catch(() => {});
+  ok('verification status: failed outcome step is UNVERIFIED', /UNVERIFIED/.test(await page.textContent('#oc-status')));
+  await page.context().close();
+}
 console.log(`\n${pass} passed, ${fail} failed`); await browser.close(); srv.close(); process.exit(fail ? 1 : 0);

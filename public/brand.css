@@ -1,0 +1,61 @@
+/* Build v9.5: official octopus background, homepage identity line and paths. Separate file so a stale ui.css can never hide it. */
+/* ---- Official signature background: the supplied octopus image ----
+   Fixed behind every page. Portrait screens get a crop centred on the octopus,
+   wide screens get the full image. Both are scaled with "cover" (never
+   stretched) and sit under a dark overlay so text stays readable. Cards,
+   tables and forms keep solid surfaces, so dense content never sits on the image.
+   The untouched original is kept at source-assets/octopus-original.webp. */
+body{ background:transparent; }
+body::before{ content:""; position:fixed; inset:0; z-index:-2; background:var(--void) url("/img/octopus-wide.webp") center 42% / cover no-repeat; }
+body::after{ content:""; position:fixed; inset:0; z-index:-1; pointer-events:none;
+  background:linear-gradient(180deg,rgba(5,14,21,.66) 0%,rgba(5,14,21,.72) 45%,rgba(5,14,21,.84) 100%); }
+@media (max-aspect-ratio:1/1){
+  body::before{ background-image:url("/img/octopus-portrait.webp"); background-position:50% 30%; }
+  body::after{ background:linear-gradient(180deg,rgba(5,14,21,.68) 0%,rgba(5,14,21,.82) 40%,rgba(5,14,21,.92) 100%); }
+}
+@media (min-width:1800px){ body::before{ background-position:center 40%; } }
+.hero-id{ margin:0 0 14px; font-size:.92rem; color:var(--ink-dim); letter-spacing:.01em; }
+.hero-id b{ color:var(--ink); font-family:'Bricolage Grotesque','Figtree',sans-serif; font-weight:700; margin-right:6px; }
+.philo{ max-width:56ch; margin:10px 0 0; color:var(--ink-dim); font-size:.95rem; }
+.paths{ display:flex; flex-wrap:wrap; gap:10px; margin:18px 0 22px; }
+.paths .btn{ text-decoration:none; display:inline-flex; align-items:center; justify-content:center; text-align:center; min-height:44px; }
+@media (max-width:600px){ .paths .btn{ flex:1 1 100%; } }
+@media (max-width:600px){ .philo{ display:none; } }
+#cancelReqBtn{ position:fixed; left:50%; transform:translateX(-50%); bottom:calc(76px + env(safe-area-inset-bottom)); z-index:60; background:var(--panel,#0A1822); border:1px solid var(--line,#1d3340); box-shadow:0 6px 24px rgba(0,0,0,.5); min-height:44px; padding:0 18px; }
+@media (min-width:901px){ #cancelReqBtn{ bottom:28px; } }
+/* Memory engine */
+.mem-item.superseded{ opacity:.65; }
+.mem-item{ display:flex; gap:12px; flex-wrap:wrap; align-items:flex-start; justify-content:space-between; }
+.mem-item .mi-main{ flex:1 1 280px; min-width:0; }
+.mem-item .mi-actions{ display:flex; flex-wrap:wrap; gap:6px; }
+.mi-meta{ font-size:.8rem; color:var(--ink-dim); margin-top:3px; }
+.mi-hist,.mi-edit{ flex:1 1 100%; margin-top:8px; padding:10px; border:1px solid var(--line); border-radius:10px; font-size:.85rem; }
+.mi-hist[hidden],.mi-edit[hidden]{ display:none; }
+.mem-conf{ border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:10px 0; background:var(--panel); }
+.mf-l{ display:block; font-size:.85rem; margin:8px 0 4px; }
+.mf-note{ font-size:.82rem; color:var(--ink-dim); margin:6px 0; }
+.cmp2{ display:grid; gap:10px; grid-template-columns:1fr 1fr; }
+@media (max-width:600px){ .cmp2{ grid-template-columns:1fr; } }
+#memSearch{ flex:1 1 180px; min-height:44px; }
+.demo-steps{ padding-left:20px; } .demo-steps li{ margin:12px 0; }
+pre.sent{ white-space:pre-wrap; background:var(--void); border:1px solid var(--line); border-radius:8px; padding:8px; font-size:.8rem; margin:4px 0; }
+
+/* Command Center state, three paths, eight-step flow */
+.cc-state{ display:flex; align-items:center; gap:10px; margin:14px 0 4px; font-size:.9rem; color:var(--ink-dim); }
+.cc-dot{ width:9px; height:9px; border-radius:50%; background:var(--signal,#4BD9BC); flex:0 0 9px; }
+.cc-state[data-kind="bad"]{ color:#FFB4A8; } .cc-state[data-kind="bad"] .cc-dot{ background:#FF8A7A; }
+.paths3{ display:grid; gap:10px; grid-template-columns:repeat(3,1fr); margin:16px 0; }
+.path-card{ display:flex; flex-direction:column; gap:4px; padding:14px; border:1px solid var(--line); border-radius:12px; background:var(--panel); text-decoration:none; color:var(--ink); min-height:44px; }
+.path-card b{ font-family:'Bricolage Grotesque','Figtree',sans-serif; } .path-card span{ font-size:.85rem; color:var(--ink-dim); }
+.path-card:hover,.path-card:focus-visible{ border-color:var(--signal,#4BD9BC); }
+.flow8{ list-style:none; margin:16px 0 22px; padding:0; display:grid; grid-template-columns:repeat(4,1fr); gap:8px; counter-reset:f; }
+.flow8 li{ position:relative; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--panel); counter-increment:f; }
+.flow8 li b{ display:block; font-size:.85rem; } .flow8 li span{ font-size:.78rem; color:var(--ink-dim); }
+.flow8 li::before{ content:counter(f); position:absolute; top:-9px; left:10px; font-size:.7rem; background:var(--void,#050E15); border:1px solid var(--line); border-radius:99px; padding:0 6px; color:var(--ink-dim); }
+@media (max-width:900px){ .paths3{ grid-template-columns:1fr; } .flow8{ grid-template-columns:repeat(2,1fr); } }
+
+/* Expense intelligence */
+.ex-sec{ margin:18px 0; } .ex-sec h4{ margin:0 0 8px; font-family:'Bricolage Grotesque','Figtree',sans-serif; }
+.ev-groups dt{ font-weight:600; margin-top:8px; } .ev-groups dd{ margin:2px 0 0; color:var(--ink-dim); font-size:.9rem; }
+.switch-row{ display:flex; gap:8px; align-items:center; margin:12px 0; font-size:.9rem; }
+#expenseModal table{ width:100%; font-size:.82rem; } #expenseModal td,#expenseModal th{ padding:6px; text-align:left; border-bottom:1px solid var(--line); }

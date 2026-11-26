@@ -476,12 +476,35 @@ drop policy if exists "own sandbox_controls select" on public.sandbox_controls;
 create policy "own sandbox_controls select" on public.sandbox_controls for select using (auth.uid() = user_id);
 revoke insert, update, delete on public.sandbox_controls from anon, authenticated;
 
+-- ---------------------------------------------------------------- memory engine (v9.6)
+-- Every memory says where it came from, when it changed, where it applies and where it must not be used.
+alter table public.memory_items add column if not exists source text not null default 'approved learning';
+alter table public.memory_items add column if not exists updated_at timestamptz not null default now();
+alter table public.intentions add column if not exists title text;                 -- optional case name chosen by the person
+do $$ begin
+  alter table public.intentions add constraint intentions_title_len check (title is null or char_length(title) <= 120);
+exception when duplicate_object then null; end $$;
+alter table public.memory_items add column if not exists scope text;                 -- null means "everywhere"
+alter table public.memory_items add column if not exists not_for text[] not null default '{}';
+alter table public.memory_items add column if not exists status text not null default 'approved';
+alter table public.memory_items add column if not exists history jsonb not null default '[]'::jsonb;
+do $$ begin
+  alter table public.memory_items add constraint memory_status_ok check (status in ('approved','superseded'));
+exception when duplicate_object then null; end $$;
+do $$ begin
+  alter table public.memory_items add constraint memory_scope_len check (scope is null or char_length(scope) <= 120);
+exception when duplicate_object then null; end $$;
+
 -- ---------------------------------------------------------------- install check
 -- The last result shows one row per required table. Every row must say ok = true.
 select t.name as required_table, (to_regclass('public.' || t.name) is not null) as ok
 from (values ('intentions'),('permission_ledger'),('memory_items'),('api_usage'),('ip_usage'),('model_stats'),('email_dispatches'),
              ('teams'),('team_members'),('goals'),('case_shares'),('intention_events'),('tool_runs'),('security_events'),
              ('sandbox_controls')) as t(name)
+union all
+select 'memory_items has scope and history columns', (select count(*) = 4 from information_schema.columns where table_schema='public' and table_name='memory_items' and column_name in ('scope','not_for','status','history'))
+union all
+select 'intentions.title exists (case rename)', exists (select 1 from information_schema.columns where table_schema='public' and table_name='intentions' and column_name='title')
 union all
 select 'tool_runs.approval_id is uuid', exists (select 1 from information_schema.columns where table_schema='public' and table_name='tool_runs' and column_name='approval_id' and data_type='uuid')
 order by 1;

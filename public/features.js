@@ -221,20 +221,36 @@
   function sec(title, inner) { return '<div class="cf-sec"><h4>' + esc(title) + '</h4>' + inner + '</div>'; }
   function p(label, v) { return v ? '<p><b>' + esc(label) + ':</b> ' + esc(v) + '</p>' : ''; }
 
+  var caseRows = [], renameAvailable = true;
   async function loadCases() {
     var box = $('cfList');
     $('cfDetail').style.display = 'none'; box.style.display = '';
     ['cfBackBtn', 'cfJsonBtn', 'cfPdfBtn'].forEach(function (id) { $(id).style.display = 'none'; });
     if (!signedIn()) { box.textContent = 'Your workspace is still loading. Try again in a moment.'; return; }
     box.textContent = 'Loading…';
-    var res = await supa.from('intentions').select('id,intention,domain,status,created_at').order('created_at', { ascending: false }).limit(100);
+    var res = await supa.from('intentions').select('id,title,intention,domain,status,created_at').order('created_at', { ascending: false }).limit(100);
+    if (res.error && /title/i.test(res.error.message || '')) {
+      // The "title" column comes from hardening.sql. Until it has been run, cases still list, but cannot be renamed.
+      res = await supa.from('intentions').select('id,intention,domain,status,created_at').order('created_at', { ascending: false }).limit(100);
+      renameAvailable = false;
+    } else renameAvailable = true;
     if (res.error) { box.textContent = 'Could not load case files.'; return; }
-    var rows = res.data || [];
-    if (!rows.length) { box.innerHTML = '<div class="cc-empty">Nothing here yet. Run an intention and it will appear as a case file.</div>'; return; }
-    box.innerHTML = rows.map(function (r) {
-      return '<button class="cf-item" data-id="' + esc(r.id) + '"><div class="t">' + esc(String(r.intention || '').slice(0, 110)) + '</div><div class="m">' + esc(r.domain || 'general') + ' &middot; ' + esc(r.status || '') + ' &middot; ' + esc(new Date(r.created_at).toLocaleString()) + '</div></button>';
+    caseRows = res.data || [];
+    if (!caseRows.length) { box.innerHTML = '<div class="cc-empty">Nothing here yet. Run an intention and it will appear as a case file.</div>'; return; }
+    box.innerHTML = '<label class="mf-l" for="cfSearch">Search your cases</label><input id="cfSearch" type="search" maxlength="80" placeholder="Search by name, goal, domain or status" autocomplete="off"><div id="cfRows" aria-live="polite"></div>';
+    paintCases('');
+    $('cfSearch').addEventListener('input', function () { paintCases($('cfSearch').value); });
+  }
+  function caseName(r) { return String(r.title || r.intention || '').slice(0, 110); }
+  function paintCases(q) {
+    var term = String(q || '').trim().toLowerCase();
+    var rows = caseRows.filter(function (r) { return !term || [r.title, r.intention, r.domain, r.status].join(' ').toLowerCase().indexOf(term) >= 0; });
+    var host = $('cfRows');
+    if (!rows.length) { host.innerHTML = '<div class="cc-empty">No case matches "' + esc(q) + '".</div>'; return; }
+    host.innerHTML = rows.map(function (r) {
+      return '<button class="cf-item" data-id="' + esc(r.id) + '"><div class="t">' + esc(caseName(r)) + '</div><div class="m">' + esc(r.domain || 'general') + ' &middot; ' + esc(r.status || '') + ' &middot; ' + esc(new Date(r.created_at).toLocaleString()) + '</div></button>';
     }).join('');
-    box.querySelectorAll('.cf-item').forEach(function (b) { b.addEventListener('click', function () { openCase(b.getAttribute('data-id')); }); });
+    host.querySelectorAll('.cf-item').forEach(function (b) { b.addEventListener('click', function () { openCase(b.getAttribute('data-id')); }); });
   }
 
   async function openCase(id) {
@@ -246,8 +262,11 @@
     if (!c) { det.textContent = 'This case file could not be loaded.'; return; }
     var chainEntries = r2.data || [];
     currentCase = { intention: c, ledger: chainEntries };
+    var manage = '<div class="rep-sec" id="cfManage"><h4>Manage this case</h4>' +
+      (renameAvailable ? '<label class="mf-l" for="cfName">Case name</label><div class="gf-row"><input id="cfName" maxlength="120" value="' + esc(c.title || '') + '" placeholder="' + esc(String(c.intention || '').slice(0, 60)) + '"><button class="btn ghost" id="cfRenameBtn" type="button">Save name</button></div><span class="gf-status" id="cfManageMsg" role="status"></span>' : '<p class="mf-note">Renaming needs the latest hardening.sql to be run once in Supabase.</p><span class="gf-status" id="cfManageMsg" role="status"></span>') +
+      '<div class="gf-row" style="margin-top:10px"><button class="btn ghost" id="cfDeleteBtn" type="button">Delete this case</button></div></div>';
     var u = c.understanding || {}, rec = c.recommendation || {}, con = c.consequence || {}, out = c.outcome || {}, lr = c.learning || {};
-    det.innerHTML =
+    det.innerHTML = manage +
       sec('Intention', '<p>' + esc(c.intention) + '</p><p class="m" style="color:var(--ink-faint);font-size:0.75rem;">' + esc(c.domain || 'general') + ' &middot; ' + esc(c.status || '') + ' &middot; ' + esc(new Date(c.created_at).toLocaleString()) + '</p>') +
       sec('Understanding', p('Objective', u.objective) + p('Context', u.context) + p('Success looks like', u.outcome) + p('Timeline', u.timeline) + (u.risks && u.risks.length ? '<p><b>Risks:</b></p>' + list(u.risks) : '')) +
       sec('Recommendation', p('Recommendation', rec.headline) + p('Confidence', typeof rec.confidence === 'number' ? rec.confidence + '%' : '') + (rec.reasoning && rec.reasoning.length ? '<p><b>Reasoning:</b></p>' + list(rec.reasoning) : '')) +
@@ -262,6 +281,26 @@
   $('casesBtn').addEventListener('click', function () { openModal('casesModal'); loadCases(); });
   $('cfCloseBtn').addEventListener('click', function () { closeModal('casesModal'); });
   $('cfBackBtn').addEventListener('click', loadCases);
+  // Rename, and a two-step delete. A case that has approval records is part of the tamper-evident ledger,
+  // and deleting it would change those records and break the chain, so it is refused with the reason.
+  document.addEventListener('click', async function (e) {
+    var id = e.target && e.target.id; if (!currentCase || !currentCase.intention) return;
+    var msg = $('cfManageMsg'), cid = currentCase.intention.id;
+    if (id === 'cfRenameBtn') {
+      var name = $('cfName').value.trim().slice(0, 120);
+      var r = await supa.from('intentions').update({ title: name || null }).eq('id', cid);
+      msg.textContent = r.error ? 'Could not save the name. ' + (r.error.message || '') : 'Name saved.';
+      if (!r.error) currentCase.intention.title = name || null;
+    } else if (id === 'cfDeleteBtn') {
+      var n = (currentCase.ledger || []).length;
+      if (n) { msg.textContent = 'This case has ' + n + ' approval record(s). They are part of your tamper-evident ledger, and deleting the case would break the chain. To remove everything, use Erase my workspace in the Trust Kernel.'; return; }
+      e.target.id = 'cfDeleteConfirmBtn'; e.target.textContent = 'Yes, delete this case for good';
+    } else if (id === 'cfDeleteConfirmBtn') {
+      var d = await supa.from('intentions').delete().eq('id', cid);
+      if (d.error) { msg.textContent = 'Could not delete: ' + (d.error.message || 'unknown error'); e.target.id = 'cfDeleteBtn'; e.target.textContent = 'Delete this case'; return; }
+      currentCase = null; loadCases();
+    }
+  });
   $('casesModal').addEventListener('click', function (e) { if (e.target.id === 'casesModal') closeModal('casesModal'); });
   $('cfJsonBtn').addEventListener('click', function () {
     if (!currentCase) return;

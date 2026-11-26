@@ -263,5 +263,42 @@ ok('v9.3: repaired table accepts a uuid approval', (await tryq(`insert into tool
 const chk = await db.query(`select required_table, ok from (select t.name as required_table, (to_regclass('public.' || t.name) is not null) as ok from (values ('tool_runs'),('security_events'),('sandbox_controls'),('intention_events')) as t(name)) q`);
 ok('v9.3: install check finds the new tables', chk.rows.every(r=>r.ok===true));
 
+// --- v9.6: memory engine columns
+await db.exec('reset role;');
+await db.exec(fs.readFileSync(dir+'hardening.sql','utf8')); // idempotent second run
+const mrow = (await db.query(`insert into memory_items(user_id,text) values ('${A}','I prefer concise reports.') returning *`)).rows[0];
+ok('v9.6: a new memory gets source, status, empty history and not_for by default', mrow.source==='approved learning' && mrow.status==='approved' && Array.isArray(mrow.history) && mrow.history.length===0 && Array.isArray(mrow.not_for) && mrow.not_for.length===0 && mrow.scope===null && mrow.updated_at);
+ok('v9.6: unknown memory status is refused', !(await tryq(`update memory_items set status='maybe'`)).ok);
+ok('v9.6: oversize scope is refused', !(await tryq(`insert into memory_items(user_id,text,scope) values ('${A}','x','${'y'.repeat(130)}')`)).ok);
+ok('v9.6: a scope, not_for and history can be stored', (await tryq(`update memory_items set scope='investor reports', not_for=array['investor reports'], history='[{"change":"edited"}]'::jsonb where id='${mrow.id}'`)).ok);
+await as(B,'b@x.com', async()=>{ ok('v9.6: another account cannot see these memories', (await tryq(`select * from memory_items`)).rows.length===0); });
+const chk2 = await db.query(`select (select count(*) = 4 from information_schema.columns where table_schema='public' and table_name='memory_items' and column_name in ('scope','not_for','status','history')) as ok`);
+ok('v9.6: install check sees the memory columns', chk2.rows[0].ok===true);
+
+// --- v9.7: case rename column, member removal and leaving
+ok('v9.7: intentions has a title column', (await db.query(`select 1 from information_schema.columns where table_name='intentions' and column_name='title'`)).rows.length===1);
+await as(A,'a@x.com', async()=>{
+  ok('v9.7: owner can name a case', (await tryq(`update intentions set title='Q3 spending review' where intention='team goal' returning *`)).rows.length===1);
+  ok('v9.7: an over-long case name is refused', !(await tryq(`update intentions set title='${'n'.repeat(130)}' where intention='team goal'`)).ok);
+});
+await as(C,'c@x.com', async()=>{
+  ok('v9.7: an outsider cannot rename someone else\'s case', (await tryq(`update intentions set title='hijack' where intention='team goal' returning *`)).rows.length===0);
+  ok('v9.7: an outsider cannot remove a team member', (await tryq(`delete from team_members returning *`)).rows.length===0);
+});
+await as(B,'b@x.com', async()=>{
+  const others = await tryq(`delete from team_members where user_id <> '${B}' returning *`);
+  ok('v9.7: a member cannot remove other members', others.ok && others.rows.length===0);
+});
+await as(A,'a@x.com', async()=>{
+  await tryq(`insert into team_members(team_id,email,role) values ('${teamId}','pending@x.com','approver')`);
+  const rm = await tryq(`delete from team_members where email='pending@x.com' returning *`);
+  ok('v9.7: owner can cancel an invite', rm.ok && rm.rows.length===1);
+});
+await as(B,'b@x.com', async()=>{
+  const leave = await tryq(`delete from team_members where user_id='${B}' returning *`);
+  ok('v9.7: a member can leave the team', leave.ok && leave.rows.length===1);
+  ok('v9.7: after leaving, the team is no longer visible', (await tryq(`select * from teams`)).rows.length===0);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

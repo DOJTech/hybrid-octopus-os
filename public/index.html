@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hybrid Octopus OS — Intelligence Orchestration</title>
 <link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="ui.css">
+<link rel="stylesheet" href="ui.css?v=95">
+<link rel="stylesheet" href="brand.css?v=95">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -64,7 +65,8 @@
           </select></div>
           <div class="mm-h">Investor demo</div>
           <button class="mm-item" id="secDemoMenuBtn">Security event, end to end</button>
-          <button class="mm-item" id="presentMenuBtn">Presentation mode (large, full screen)</button>
+          <button class="mm-item" id="expenseMenuBtn" type="button">Expense intelligence demo</button>
+      <button class="mm-item" id="presentMenuBtn">Presentation mode (large, full screen)</button>
           <div class="mm-h">About the product</div>
           <a class="mm-item" href="investors.html">Investors</a>
           <a class="mm-item" href="architecture.html">Architecture</a>
@@ -82,10 +84,9 @@
   <section class="stage visible" data-stage="0">
     <div class="intention-hero">
       <p class="hero-id"><b>Hybrid Octopus OS</b> A Human-Centric Living Intelligence Layer.</p>
-      <h1>What do you want to get done?</h1>
-      <p class="sub">Say it in your own words. Octopus plans it with you and asks before anything important happens.</p>
+      <h1>Beyond AI Conversations. Towards Living Intelligence.</h1>
+      <p class="sub">Hybrid Octopus OS connects human intention, evolving context, multiple AI capabilities, decisions and permission-based actions through one coordinated intelligence layer.</p>
       <p class="philo">AI can reason, but it does not automatically have authority. Recommendations are not approvals. Actions run only inside what you allow, and outcomes are checked before they are called done.</p>
-      <div class="paths"><a class="btn primary" href="#intentionInput" id="pathProto">Explore the working prototype</a><a class="btn ghost" href="architecture.html" id="pathTech">Understand the technology and architecture</a></div>
       <div class="intention-box">
         <textarea id="intentionInput" placeholder="For example: decide whether to open a second shop by March" maxlength="220"></textarea>
         <div class="intention-actions">
@@ -100,6 +101,22 @@
         <button class="example-chip" data-ex="Analyze this dataset and tell me what actually matters in it.">Analyze this dataset</button>
       </div>
     </div>
+    <div class="cc-state" id="ccState" role="status" aria-live="polite"><span class="cc-dot"></span><span id="ccStateText">Waiting for your input</span></div>
+    <div class="paths3" aria-label="Where to go next">
+      <a class="path-card" href="#intentionInput" id="pathProto"><b>Explore the working prototype</b><span>Type a goal above and walk through all eight stages.</span></a>
+      <a class="path-card" href="architecture.html" id="pathTech"><b>Understand how the architecture works</b><span>The stages, the permission lifecycle and the technology behind them.</span></a>
+      <a class="path-card" href="investors.html" id="pathStage"><b>See the real capabilities and current stage</b><span>What is working, what is simulated and what is not built.</span></a>
+    </div>
+    <ol class="flow8" aria-label="How a request moves through Hybrid Octopus OS">
+      <li><b>Human intention</b><span>You say what you want.</span></li>
+      <li><b>Understanding</b><span>Goal, context, gaps.</span></li>
+      <li><b>Intelligence orchestration</b><span>The right model for each task.</span></li>
+      <li><b>Decision support</b><span>Evidence, options, consequences.</span></li>
+      <li><b>Human approval</b><span>Your recorded yes or no.</span></li>
+      <li><b>Action</b><span>Only what you approved.</span></li>
+      <li><b>Verification</b><span>What really happened.</span></li>
+      <li><b>Learning</b><span>Remembered only if you agree.</span></li>
+    </ol>
     <div class="demo-cta"><div class="dc-text"><b>See the full journey on a security alert</b><span>The alert is simulated. The AI analysis, your approval, the action and the audit record are real.</span></div><button class="btn primary" id="secDemoBtn">Watch the demo</button></div>
     <details class="learn">
       <summary>How Octopus works</summary>
@@ -107,7 +124,7 @@
         <div class="pillar"><b>You decide</b><span>Nothing important happens without your recorded yes.</span></div>
         <div class="pillar"><b>Octopus coordinates</b><span>It understands your goal and picks the right AI model for each step.</span></div>
         <div class="pillar"><b>Your data stays yours</b><span>See what is kept, correct it, export it or erase it.</span></div>
-        <div class="pillar"><b>Every action is signed</b><span>A tamper-evident ledger records it, and anyone can verify it.</span></div>
+        <div class="pillar"><b>Every action is recorded</b><span>A tamper-evident ledger (each entry is chained to the one before) records it, and you can verify it.</span></div>
       </div>
       <ol class="howrow" aria-label="How it works"><li>Understand</li><li>Plan</li><li>You approve</li><li>Read and analyse</li><li>Evidence and report</li></ol>
     </details>
@@ -152,7 +169,8 @@
     <div class="field-grid full">
       <div class="field"><label id="f-capabilities-l">Capabilities this will likely need</label><div class="tag-row" id="f-capabilities" aria-labelledby="f-capabilities-l"></div></div>
     </div>
-    <div class="btn-row">
+    <div class="mem-conf" id="exBridge" style="display:none"><b>This looks like a spending question.</b> Octopus can compute the real numbers from your expense rows, not just reason about them. <button class="btn ghost" id="exBridgeBtn" type="button">Open Expense intelligence</button></div>
+      <div class="btn-row">
       <button class="btn primary" id="confirmUnderstandingBtn">That's right, continue <span>→</span></button>
       <button class="btn ghost" id="retryUnderstandingBtn" style="display:none;">↻ Retry live call</button>
       <button class="btn ghost" id="backToIntentionBtn">← Start over</button>
@@ -204,7 +222,7 @@
   <section class="stage" data-stage="4">
     <div class="eyebrow">Stage 4 of 8 · Before I act</div>
     <h2>Consequence preview.</h2>
-    <p class="lede">Nothing consequential happens past this screen without your explicit yes.</p>
+    <p class="lede">Nothing consequential happens past this screen without your explicit yes. Everything on this screen is a forecast written by an AI. It is hypothetical, and no outcome is promised.</p>
     <div class="field-grid">
       <div class="field"><label id="cp-expected-l">Expected outcome</label><div class="val" id="cp-expected" aria-labelledby="cp-expected-l"></div></div>
       <div class="field risk"><label id="cp-risks-l">Potential risks</label><div class="val" id="cp-risks" aria-labelledby="cp-risks-l"></div></div>
@@ -299,6 +317,7 @@
     <h2>What happened?</h2>
     <p class="lede">Compare what Octopus expected against what actually happened, then tell it the real result.</p>
     <div class="outcome-compare">
+      <div class="field"><label id="oc-status-l">Verification status</label><div class="val" id="oc-status" aria-labelledby="oc-status-l" role="status"></div></div>
       <div class="field"><label id="oc-expected-l">Expected</label><div class="val" id="oc-expected" aria-labelledby="oc-expected-l"></div></div>
       <div class="field"><label id="oc-actual-l">Reported</label><div class="val" id="oc-actual" aria-labelledby="oc-actual-l"></div></div>
     </div>
@@ -352,6 +371,31 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="expenseModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Expense intelligence</h3>
+      <p>"Help me understand why my business expenses have increased." Octopus organises your expense rows, compares two periods, flags what changed and why it was flagged, then asks before it does anything.</p>
+    </div>
+    <div class="modal-body" tabindex="0">
+      <div id="exIntro">
+        <p class="mf-note"><b>Your data stays in your browser and workspace.</b> The rows are sent to the server for analysis and are not stored. If you ask for AI reasons, only the computed findings (not your rows) go to the AI model provider.</p>
+        <div class="gf-row"><button class="btn primary" id="exSampleBtn" type="button">Use fictional sample data</button><span class="mi-meta">Two quarters, 41 rows, with changes planted so you can check the answers by hand.</span></div>
+        <details class="learn"><summary>Or paste your own CSV</summary>
+          <label class="mf-l" for="exCsv">CSV with columns: date (YYYY-MM-DD), vendor, category, amount</label>
+          <textarea id="exCsv" rows="6" maxlength="200000" placeholder="date,vendor,category,amount&#10;2026-04-03,Lagos Office Rentals,Rent,900000"></textarea>
+          <div class="gf-row"><label class="mf-l" for="exAFrom">Earlier period</label><input id="exAFrom" type="date"><input id="exATo" type="date"></div>
+          <div class="gf-row"><label class="mf-l" for="exBFrom">Later period</label><input id="exBFrom" type="date"><input id="exBTo" type="date"></div>
+          <button class="btn primary" id="exOwnBtn" type="button">Analyse my data</button>
+        </details>
+        <label class="switch-row"><input type="checkbox" id="exExplain" checked> <span>Also ask an AI model for possible reasons (shown as unverified hypotheses)</span></label>
+        <div id="exStatus" class="gf-status" role="status" aria-live="polite"></div>
+      </div>
+      <div id="exResult"></div>
+    </div>
+    <div class="modal-foot"><button class="btn ghost" id="closeExpenseBtn" type="button">Close</button></div>
+  </div>
+</div>
 <div class="modal-overlay" id="memoryModal">
   <div class="modal">
     <div class="modal-head">
@@ -387,7 +431,25 @@
           <div><div class="mt-label">Remember new lessons</div><div class="mt-sub">off means nothing new is remembered this session</div></div>
           <label class="switch"><input type="checkbox" id="memoryEnabledToggle" checked><span class="slider"></span></label>
         </div>
+        <div class="goal-form" id="memAddForm">
+          <label for="memAddText" class="mf-l">Add a memory</label>
+          <textarea id="memAddText" rows="2" maxlength="400" placeholder="For example: I prefer concise reports."></textarea>
+          <input id="memAddScope" type="text" maxlength="120" placeholder="Only use it for (optional), e.g. investor reports. Empty means everywhere." aria-label="Where this memory applies">
+          <div class="gf-row"><button class="btn primary" id="memAddBtn" type="button">Save memory</button><span id="memAddStatus" class="gf-status" role="status"></span></div>
+          <div id="memAddConflict" aria-live="polite"></div>
+        </div>
+        <div class="mem-tools">
+          <input id="memSearch" type="search" placeholder="Search memories" aria-label="Search memories">
+          <button class="btn ghost" id="memPreviewBtn" type="button">Preview what a request would use</button>
+        </div>
+        <div id="memPreview" aria-live="polite"></div>
         <div id="memoryList"></div>
+        <details class="learn" id="memDemo">
+          <summary>Memory demonstration: correction and context (fictional data)</summary>
+          <p class="mf-note">Runs the real memory code on fictional data: save a preference, correct it for one context, start fresh, then ask for two different things. No AI model is called, so this shows which memory is sent, not whether a live model obeys it.</p>
+          <button class="btn primary" id="memDemoBtn" type="button">Run the demonstration</button>
+          <div id="memDemoOut" aria-live="polite"></div>
+        </details>
       </div>
     </div>
     <div class="modal-foot">
@@ -448,7 +510,7 @@
         <div id="teamMemberList" style="margin-bottom:14px;"></div>
         <div id="teamInviteRow" style="display:none;">
           <input id="inviteEmail" type="email" placeholder="teammate@example.com" style="width:60%;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:var(--ink);font-family:inherit;margin-right:6px;">
-          <select id="inviteRole" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 6px;color:var(--ink);margin-right:6px;">
+          <select id="inviteRole" aria-label="Role for the person you invite" style="background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 6px;color:var(--ink);margin-right:6px;">
             <option value="approver">Approver</option>
             <option value="member">Member (view only)</option>
           </select>
@@ -553,6 +615,7 @@
 <footer class="site-foot">
   <div class="sf-line"><span class="dot"></span>Every stage runs a live AI reasoning call, gated by a permission ledger that is written on the server and can be verified.</div>
   <div class="sf-line">Founder - Anurag Yadav · Partner and Builder - Dolapo Oyatomi</div>
+  <div class="sf-line" id="buildStamp">Build 9.7 · 26 Nov 2026</div>
   <div class="sf-links" role="navigation" aria-label="Footer"><a href="investors.html">Investors</a><a href="architecture.html">Architecture</a><a href="security.html">Privacy and security</a><a href="team.html">Team</a><a href="proof.html">Live proof</a><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms</a><a href="mailto:hybridoctopusos@gmail.com?subject=Hybrid%20Octopus%20OS%20feedback">Send feedback</a></div>
 </footer>
 
@@ -561,6 +624,8 @@
 <script src="v7.js" defer></script>
 <script src="evidence.js" defer></script>
 <script src="home.js" defer></script>
+<script src="memory2.js" defer></script>
+<script src="expense.js" defer></script>
 <script src="secops.js" defer></script>
 </body>
 </html>

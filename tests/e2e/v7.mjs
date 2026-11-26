@@ -5,7 +5,7 @@ const { srv, base } = await serve(); const browser = await launch();
 const U = { domain: 'business', objective: 'Decide whether to enter the Lagos fintech market', context: 'c', outcome: 'A go or no-go', timeline: 'Q1', resources: 'r', constraints: ['Licensing'], risks: ['Regulation'], missing: 'm',
   understood: ['You want a go/no-go on Lagos'], available: [{ ref: 'G1', type: 'goal', text: 'Launch pilot in Lagos', reason: 'matched: lagos' }], unknown: ['Which licence the pilot needs'], questions: ['Who are the first users?'], assumptions: ['Naira pricing'], tasks: ['Define users', 'Check licence'], nextSteps: ['Confirm licence'],
   capabilities: ['research', 'analysis'], actionType: 'other', route: ROUTE };
-const RES = { summary: 'Market growing.', findings: [{ claim: 'Mobile money grew', quote: 'Mobile money adoption grew quickly.', source: 'https://ok.example.com/', verified: true }], unverified: [{ claim: 'Invented', quote: 'x', source: null, verified: false }],
+const RES = { question: 'What is the market like?', retrievedAt: '2026-11-26T05:00:00Z', assumptions: ['Page figures are current'], contradictions: ['Source 1 and the question disagree on speed'], summary: 'Market growing.', findings: [{ claim: 'Mobile money grew', quote: 'Mobile money adoption grew quickly.', source: 'https://ok.example.com/', verified: true }], unverified: [{ claim: 'Invented', quote: 'x', source: null, verified: false }],
   sources: [{ url: 'https://ok.example.com/', host: 'ok.example.com', bytes: 900, sha256: 'a'.repeat(64), status: 'read' }, { url: 'https://127.0.0.1/', status: 'refused', reason: 'Raw IP addresses are refused.' }],
   recommendations: ['Check licensing'], risks: ['Regulation'], unknowns: ['Pricing'], verification: { quotesChecked: 2, quotesFoundInSource: 1 }, route: ROUTE };
 const EVT = { id: 'ev-1', intention_id: 'int-9', scenario: 'impossible_travel', title: 'Finance administrator signs in from two countries within 9 minutes', status: 'open', simulated: true, details: { account: 'finance.admin@acme-demo.test', logins: [{ city: 'Lagos' }, { city: 'Rotterdam' }] } };
@@ -62,6 +62,8 @@ const fns = {
   R.ok('A7 approval recorded first, then research called with that approval id', lc.length === 1 && rc.length === 1 && rc[0].body.approvalId === 'ap-1' && rc[0].body.urls.length === 2);
   const rt = await page.textContent('#researchResult');
   R.ok('A8 verified quote, unverified finding, refused source and fingerprint all shown', rt.includes('Mobile money adoption grew quickly.') && rt.includes('Not verified') && rt.includes('refused') && rt.includes('a'.repeat(20)));
+  R.ok('A8b research result is grouped into the eight evidence sections, with assumptions and contradictions',
+    ['1. What you provided','2. External sources','3. Verified facts','4. AI interpretation','5. Assumptions','6. Contradictions','7. Missing information','8. Suggestions and risks'].every(h => rt.includes(h)) && rt.includes('Page figures are current') && rt.includes('disagree on speed') && rt.includes('written by the AI, not checked by code'));
   // trust kernel revoke list
   await page.click('#trustBtn'); await page.waitForSelector('#activeApprovals [data-revoke]', { timeout: 5000 });
   R.ok('A9 active approvals listed with a revoke button only for live ones', (await page.$$('#activeApprovals [data-revoke]')).length === 1 && (await page.textContent('#activeApprovals')).includes('revoked'));

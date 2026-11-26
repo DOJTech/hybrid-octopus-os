@@ -60,3 +60,19 @@ Not released by me. Ready to upload to GitHub and preview. Not 100 percent compl
 2. Netlify builds a branch deploy at `https://preview--hybridoctopusgb.netlify.app` (Site settings, Build and deploy, Branches: turn on branch deploys). Production is untouched.
 3. Run `docs/DEVICE_CHECKLIST.md` and `node scripts/live-check.mjs https://preview--hybridoctopusgb.netlify.app` with your keys set.
 4. Only if both pass, merge `preview` into `main`. Rollback: in Netlify, Deploys, open the previous published deploy, Publish deploy.
+
+## Hunt pass 3 (25 Nov 2026)
+- Static: every script parses; no broken link, image, icon or stylesheet reference on any page; every in-page anchor has a target.
+- Browser: all 9 pages at phone and laptop size, 18 loads: no script error, no failed request, no sideways scroll, background present.
+- Fuzz (`tests/fuzz.mjs`): the 21 server functions received 12 kinds of hostile input (broken JSON, 400 KB strings, wrong types, script tags, internal-address URLs, prototype pollution, 5000-deep nesting, odd Unicode) across 5 methods and 3 sign-in states: 3,655 checks, 0 failures. No crash, no stack trace or file path in any reply, every reply valid JSON. Run against the in-memory database and a scripted model.
+- Result: no new defect found in this pass.
+- Cause of "new design not showing" on the live site: the screenshot showed new text with old styling, so `ui.css` and the images had not been replaced on GitHub. The background is now its own file (`brand.css`) and the footer shows a build stamp so you can tell which version is live.
+
+## Master prompt gap pass (25 Nov 2026)
+Checked against the master directive section by section. Two gaps found and closed:
+- **Verification status (section 9):** stage 7 now shows one of SUCCESSFUL, PARTIALLY SUCCESSFUL, FAILED or UNVERIFIED, computed by code from the run log, not by the AI. A walkthrough with no real outside action is UNVERIFIED. An email counts as "accepted by the provider", not delivered. Tests: `failure-stages.mjs`.
+- **Request cancellation (section 6):** a "Cancel this request" button appears when a read-only AI call takes more than 2 seconds. It is never offered for actions with side effects (email, share, approvals). Test: `failure.mjs`.
+Still open against the directive: separation of duties beyond approver roles is not extended (the AI cannot approve itself; the person who creates a case can approve it); the eight-step progress bar has completed, current and pending states but no separate "failed" or "needs human" marking; multi-account testing was done with test accounts in the database tests, not with real separate logins; mobile and desktop on real devices, other browsers, preview deploy, real-keys run and outside security test are as listed above.
+
+## Pass for the 17-part document (26 Nov 2026)
+Audit against the document found most parts already built (homepage heading and diagram, Command Center state line, memory engine and demonstration, expense demonstration, permission lifecycle, ledger, security review). Gaps found and closed: evidence groups for assumptions and contradictions; forecasts not labelled hypothetical; case files had no search, rename or delete; team members could not be removed or leave; the team invite role selector had no accessible name (found by the accessibility scan); the harness database stub ignored filters. Missing deliverables written: test report, feature status, architecture, deployment and recovery, roadmap. Not produced: the investor demo video (see `docs/FEATURE_STATUS.md`).

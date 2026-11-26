@@ -60,5 +60,22 @@ for (const [name, bad] of scenarios) {
   ok('duplicate retry sends exactly one more request', calls.filter(c => c.name === 'understand').length === 2);
   await page.context().close();
 }
+// Cancel a slow request
+{
+  const { page, errs, calls } = await newPage(browser, base, base_fns, { width: 390, height: 844, verified: true });
+  await page.goto(base + '/'); await page.waitForTimeout(700);
+  await page.fill('#intentionInput', TEXT);
+  await page.route('**/.netlify/functions/understand', () => { /* never answers */ });
+  await page.click('#beginBtn');
+  await page.waitForSelector('#cancelReqBtn', { timeout: 5000 }).catch(() => {});
+  ok('cancel: a Cancel button appears when a request is slow', await page.isVisible('#cancelReqBtn').catch(() => false));
+  await page.click('#cancelReqBtn').catch(() => {}); await page.waitForTimeout(800);
+  const badge = await page.textContent('#liveBadge');
+  ok('cancel: says it was cancelled', /cancelled/i.test(badge));
+  ok('cancel: button is gone afterwards', !(await page.isVisible('#cancelReqBtn').catch(() => false)));
+  ok('cancel: Retry is offered and text kept', await page.isVisible('#retryUnderstandingBtn'));
+  ok('cancel: no script errors', errs.filter(e => !/Failed to load resource/.test(e)).length === 0);
+  await page.context().close();
+}
 console.log(`\n${pass} passed, ${fail} failed`); await browser.close(); srv.close();
 process.exit(fail ? 1 : 0);

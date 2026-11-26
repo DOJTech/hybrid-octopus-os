@@ -12,7 +12,7 @@ exports.handler = api(async function (ctx) {
     languageInstruction(ctx.body.language) +
     'A user\'s intention:\n' + fence('user_input', intention) + '\n' +
     'The recommendation about to be authorized: ' + fence('untrusted', boundedJson(ctx.body.recommendation, 3500)) + '\n\n' +
-    'Before this is authorized, spell out the real consequences honestly. ' +
+    'Before this is authorized, spell out the real consequences honestly. Everything you write is a forecast: use words like "likely" and "could", never promise an outcome, and label any money or time figure as an estimate. ' +
     'Respond with ONLY a JSON object, no markdown fences:\n' +
     '{"expected": one sentence, what will concretely happen if this is approved,\n' +
     '"risks": one sentence naming the sharpest real risk of proceeding,\n' +

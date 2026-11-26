@@ -23,14 +23,23 @@
 
   // ---------- Research with approval
   function setStatus(t, bad) { var e = $('researchStatus'); e.textContent = t; e.style.color = bad ? 'var(--risk)' : 'var(--ink-faint)'; }
+  // The result is laid out in the eight groups of the evidence model, so a reader always knows what kind of statement
+  // they are looking at: what they supplied, where it came from, what code verified, what the AI interpreted,
+  // what was assumed, where sources disagree, what is missing, and what is suggested.
   function renderResearch(r) {
     var box = $('researchResult'); box.style.display = '';
-    var h = '<div class="rep-sec"><h4>Summary</h4><p style="color:var(--ink-dim);font-size:.86rem;line-height:1.6">' + esc(r.summary) + '</p></div>';
-    h += '<div class="rep-sec"><h4>Verified findings <span class="chip ok">' + r.findings.length + ' of ' + (r.findings.length + r.unverified.length) + ' quotes found on the page</span></h4>' +
-      (r.findings.map(function (f) { return '<div class="ev"><b>' + esc(f.claim) + '</b><q>“' + esc(f.quote) + '”</q><small>' + esc(f.source) + '</small></div>'; }).join('') || '<div class="ev un">No quote could be confirmed on the pages.</div>') + '</div>';
-    if (r.unverified.length) h += '<div class="rep-sec"><h4>Not verified <span class="chip warn">treat with care</span></h4>' + r.unverified.map(function (f) { return '<div class="ev un"><b>' + esc(f.claim) + '</b><small>The quoted line was not found in the page text.</small></div>'; }).join('') + '</div>';
-    h += '<div class="rep-sec"><h4>Recommendations</h4><ul>' + lis(r.recommendations) + '</ul></div><div class="rep-sec"><h4>Risks</h4><ul>' + lis(r.risks) + '</ul></div><div class="rep-sec"><h4>What these pages do not establish</h4><ul>' + lis(r.unknowns) + '</ul></div>';
-    h += '<div class="rep-sec"><h4>Sources and fingerprints</h4><ul>' + r.sources.map(function (s) { return '<li>' + (s.status === 'read' ? '<span class="chip ok">read</span>' + esc(s.url) + '<br><small style="font-family:ui-monospace,Menlo,monospace">SHA-256 ' + esc(s.sha256) + ' · ' + esc(s.bytes) + ' bytes</small>' : '<span class="chip bad">refused</span>' + esc(s.url) + '<br><small>' + esc(s.reason) + '</small>') + '</li>'; }).join('') + '</ul></div>';
+    function sec(title, chip, body) { return '<div class="rep-sec"><h4>' + title + (chip ? ' ' + chip : '') + '</h4>' + body + '</div>'; }
+    var ul = function (a) { return (a && a.length) ? '<ul>' + lis(a) + '</ul>' : '<p class="ev un">None reported.</p>'; };
+    var h = sec('1. What you provided', '<span class="chip">your words</span>', '<p style="color:var(--ink-dim);font-size:.86rem">Question: ' + esc(r.question || '') + '</p>');
+    h += sec('2. External sources', '<span class="chip">' + esc(r.retrievedAt || '') + '</span>', '<ul>' + r.sources.map(function (s) { return '<li>' + (s.status === 'read' ? '<span class="chip ok">read</span>' + esc(s.url) + '<br><small style="font-family:ui-monospace,Menlo,monospace">SHA-256 ' + esc(s.sha256) + ' · ' + esc(s.bytes) + ' bytes</small>' : '<span class="chip warn">refused</span>' + esc(s.url) + ' (' + esc(s.reason || 'refused') + ')') + '</li>'; }).join('') + '</ul>');
+    h += sec('3. Verified facts', '<span class="chip ok">' + r.findings.length + ' of ' + (r.findings.length + r.unverified.length) + ' quotes found on the page</span>',
+      (r.findings.map(function (f) { return '<div class="ev"><b>' + esc(f.claim) + '</b><q>“' + esc(f.quote) + '”</q><small>' + esc(f.source) + '</small></div>'; }).join('') || '<div class="ev un">No quote could be confirmed on the pages.</div>') +
+      (r.unverified.length ? '<p><span class="chip warn">Not verified, treat with care</span></p>' + r.unverified.map(function (f) { return '<div class="ev un"><b>' + esc(f.claim) + '</b><small>The quoted line was not found in the page text.</small></div>'; }).join('') : ''));
+    h += sec('4. AI interpretation', '<span class="chip warn">written by the AI, not checked by code</span>', '<p style="color:var(--ink-dim);font-size:.86rem;line-height:1.6">' + esc(r.summary) + '</p>');
+    h += sec('5. Assumptions', '', ul(r.assumptions));
+    h += sec('6. Contradictions', '', ul(r.contradictions));
+    h += sec('7. Missing information', '<span class="chip">what these pages do not establish</span>', ul(r.unknowns));
+    h += sec('8. Suggestions and risks', '', '<p><b>Suggestions</b></p>' + ul(r.recommendations) + '<p><b>Risks</b></p>' + ul(r.risks));
     h += '<p class="act-p">The final decision is yours. Nothing here has been acted on.</p>';
     box.innerHTML = h;
   }
@@ -44,6 +53,7 @@
     try {
       var appr = await callFn('ledger', { action: 'granted', stage: 'Approval', intentionId: session.intentionRowId, permission: 'Approved research on supplied sources (' + urls.length + ' page' + (urls.length > 1 ? 's' : '') + ')' });
       setStatus('Approved. Reading the pages and checking quotes…');
+      if (typeof ccSet === 'function') ccSet('Gathering permitted information: reading the pages you supplied', 'ok');
       var r = await callFn('research', { intentionId: session.intentionRowId, approvalId: appr.id, urls: urls, question: q, language: selectedLanguage });
       session.research = r; renderResearch(r); setStatus('Done. ' + r.findings.length + ' verified finding(s).');
       if (typeof loadUserData === 'function') loadUserData();

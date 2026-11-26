@@ -20,13 +20,14 @@ window.supabase={createClient:()=>{
  const mk=(t)=>{const st={op:'select',row:null,flt:[]};
   const o={select:()=>o,insert:(r)=>{st.op='insert';st.row=r;return o;},update:(r)=>{st.op='update';st.row=r;return o;},delete:()=>{st.op='delete';return o;},
    eq:(k,v)=>{st.flt.push([k,v]);return o;},is:()=>o,neq:()=>o,order:()=>o,limit:()=>o,
-   single:()=>run(true),maybeSingle:()=>Promise.resolve({data:null}),then:(a,b)=>run(false).then(a,b)};
+   single:()=>run(true),maybeSingle:()=>run(true),then:(a,b)=>run(false).then(a,b)};
   function run(one){ if(!window.__net) return Promise.resolve({data:null,error:{message:'Failed to fetch'}});
    const tab=window.__db[t]||(window.__db[t]=[]);
    if(st.op==='insert'){const r=Object.assign({id:'r'+(++__id),created_at:new Date().toISOString(),updated_at:new Date().toISOString(),status:'active',uses:0},st.row);tab.unshift(r);return Promise.resolve({data:one?r:[r],error:null});}
    if(st.op==='update'){tab.forEach(r=>{if(st.flt.every(f=>r[f[0]]===f[1]))Object.assign(r,st.row);});return Promise.resolve({data:[],error:null});}
    if(st.op==='delete'){window.__db[t]=tab.filter(r=>!st.flt.every(f=>r[f[0]]===f[1]));return Promise.resolve({data:[],error:null});}
-   return Promise.resolve({data:one?(tab[0]||null):tab.slice(),count:tab.length,error:null});}
+   const rows=tab.filter(r=>st.flt.every(f=>r[f[0]]===f[1]));
+   return Promise.resolve({data:one?(rows[0]||null):rows.slice(),count:rows.length,error:null});}
   return o;};
  return {auth:{onAuthStateChange:(cb)=>{window.__cb=cb;},getSession:()=>Promise.resolve({data:{session:window.__sess||null}}),
   signInAnonymously:()=>{if(!window.__net)return Promise.reject(new Error('Failed to fetch'));window.__sess=sess;return Promise.resolve({data:{session:sess},error:null});},

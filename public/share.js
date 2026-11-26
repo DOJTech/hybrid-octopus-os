@@ -16,7 +16,7 @@
       h += '<div class="meta">Hybrid Octopus OS · shared, read only</div><h1>' + esc(x.j.title) + '</h1>';
       h += '<p class="meta">Question asked: ' + esc(s.question) + '</p>';
       h += '<div class="note">This is a frozen summary written by an AI system from what its owner told it. It is an estimate, not a fact, and nothing in it is certain. It expires on ' + esc(new Date(x.j.expiresAt).toLocaleDateString()) + ' and its owner can withdraw it at any time.</div>';
-      if (r) { h += '<h3>Recommendation · confidence ' + esc(r.confidence) + '%, not certainty</h3><p>' + esc(r.headline) + '</p><h3>Reasoning</h3>' + ul(r.reasoning) + '<h3>Evidence</h3>' + ul(r.evidence) + '<h3>Risks</h3>' + ul(r.risks) + '<h3>Alternatives considered</h3>' + ul(r.alternatives); }
+      if (r) { h += '<h3>Recommendation' + (r.confidence ? ' · confidence ' + esc(r.confidence) + '%, not certainty' : ' · computed from supplied data, not a prediction') + '</h3><p>' + esc(r.headline) + '</p><h3>Reasoning</h3>' + ul(r.reasoning) + '<h3>Evidence</h3>' + ul(r.evidence) + '<h3>Risks</h3>' + ul(r.risks) + '<h3>Alternatives considered</h3>' + ul(r.alternatives); }
       if (c) { h += '<h3>Before acting' + (c.riskLevel ? ' · risk ' + esc(c.riskLevel) : '') + '</h3><p>' + esc(c.expected) + '</p><p>' + esc(c.risks) + '</p>'; }
       if (cmp && cmp.options) {
         h += '<h3>Options compared · how solid the facts are: ' + esc(cmp.certainty) + '</h3>' + (cmp.tradeoff ? '<p>Core trade off: ' + esc(cmp.tradeoff) + '</p>' : '');

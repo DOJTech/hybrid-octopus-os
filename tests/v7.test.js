@@ -103,7 +103,8 @@ test('research: reads supplied pages, verifies quotes in code, records hashes, l
     { claim: 'Mobile money is growing', source: 1, quote: 'Mobile money adoption grew quickly in recent years.' },
     { claim: 'Made up number', source: 1, quote: 'The market is worth 90 billion dollars.' },
     { claim: 'Wrong source', source: 7, quote: 'Mobile money adoption grew quickly in recent years.' }],
-    recommendations: ['Check licensing'], risks: ['Regulation'], unknowns: ['Pricing'] });
+    recommendations: ['Check licensing'], risks: ['Regulation'], unknowns: ['Pricing'],
+    assumptions: ['Page figures are current'], contradictions: ['Source 1 says growth is fast; the question assumes it is slow'] });
   const r = await post(research.handler, { approvalId: A1, intentionId: INT, urls: ['https://ok.example.com/p', 'https://127.0.0.1/x'], question: 'What is the market like?' });
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assert.equal(r.body.findings.length, 1); assert.equal(r.body.findings[0].verified, true);
@@ -111,6 +112,9 @@ test('research: reads supplied pages, verifies quotes in code, records hashes, l
   assert.equal(r.body.sources.find(function (s) { return s.status === 'refused'; }).url, 'https://127.0.0.1/x');
   assert.equal(r.body.sources.find(function (s) { return s.status === 'read'; }).sha256.length, 64);
   assert.equal(r.body.verification.quotesFoundInSource, 1);
+  assert.deepEqual(r.body.assumptions, ['Page figures are current'], 'assumptions are returned separately from facts');
+  assert.equal(r.body.contradictions.length, 1, 'contradictions are returned separately');
+  assert.ok(r.body.question && r.body.retrievedAt, 'user question and retrieval time are carried');
   assert.ok(fake.tables.intentions[0].research, 'saved with the case');
   assert.equal(fake.tables.tool_runs[0].status, 'succeeded');
   assert.ok(fake.tables.permission_ledger.some(function (x) { return x.stage === 'Action' && /read 1 supplied page/.test(x.permission); }));

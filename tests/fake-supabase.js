@@ -18,7 +18,7 @@ function makeFake(seed) {
         for (let u = 0; u < uniqs.length; u++) { if (tables[name].some(function (r) { return r[uniqs[u]] === st.rows[uniqs[u]]; })) return { data: null, error: { code: '23505', message: 'duplicate' } }; }
         const row = Object.assign({ id: '00000000-0000-4000-8000-' + String(idc++).padStart(12, '0') }, st.rows);
         tables[name].push(row);
-        return { data: st.single ? { id: row.id } : [row], error: null };
+        return { data: st.single ? Object.assign({}, row) : [row], error: null };
       }
       if (st.op === 'update') { tables[name].filter(match).forEach(function (r) { Object.assign(r, st.patch); }); return { data: null, error: null }; }
       if (st.op === 'delete') { tables[name] = tables[name].filter(function (r) { return !match(r); }); return { data: null, error: null }; }

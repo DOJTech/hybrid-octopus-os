@@ -25,9 +25,33 @@ function authedHeaders() {
   };
 }
 
+// In-flight requests the person can cancel. A Cancel button appears if a request takes longer than 2 seconds.
+const CANCELLABLE = ['understand','recommend','consequence','outcome','learn','compare'];
+const inflight = new Set(); let cancelTimer = null;
+function syncCancelButton(){
+  let b = document.getElementById('cancelReqBtn');
+  if(!inflight.size){ if(b) b.remove(); clearTimeout(cancelTimer); cancelTimer = null; return; }
+  if(b || cancelTimer) return;
+  cancelTimer = setTimeout(function(){
+    cancelTimer = null;
+    if(!inflight.size || document.getElementById('cancelReqBtn')) return;
+    const btn = document.createElement('button');
+    btn.id = 'cancelReqBtn'; btn.className = 'btn ghost'; btn.type = 'button'; btn.textContent = 'Cancel this request';
+    btn.addEventListener('click', function(){ inflight.forEach(function(c){ c.__user = true; c.abort(); }); });
+    document.body.appendChild(btn);
+  }, 2000);
+}
 async function callFn(name, payload, retried, method) {
+  try { const out = await callFnInner(name, payload, retried, method); if(method !== 'GET') ccRestore(); return out; }
+  catch(err){ if(method !== 'GET' && CC_TRACKED.indexOf(name) >= 0) ccSet('Failed: ' + (err && err.message ? err.message : 'request failed'), 'bad'); throw err; }
+}
+const CC_TRACKED = ['understand','recommend','consequence','execute','outcome','learn','research','send-email','share-case'];
+async function callFnInner(name, payload, retried, method) {
   const ctrl = new AbortController();
   const timer = setTimeout(function(){ ctrl.abort(); }, 30000);
+  // Only read-only AI calls can be cancelled. Actions with side effects (email, share, approvals) are never offered a Cancel,
+  // because stopping the browser does not prove the server did not finish.
+  if(method !== 'GET' && CANCELLABLE.indexOf(name) >= 0){ inflight.add(ctrl); syncCancelButton(); }
   let resp;
   try {
     const isGet = method === 'GET';
@@ -39,9 +63,9 @@ async function callFn(name, payload, retried, method) {
     });
   } catch (e) {
     throw new Error(e && e.name === 'AbortError'
-      ? 'The request took too long. Please try again.'
+      ? (ctrl.__user ? 'You cancelled this request. Nothing was saved from it. Press Retry to try again.' : 'The request took too long. Please try again.')
       : (navigator.onLine === false ? 'You appear to be offline. Check your connection and try again.' : 'Could not reach the server. Please try again.'));
-  } finally { clearTimeout(timer); }
+  } finally { clearTimeout(timer); inflight.delete(ctrl); syncCancelButton(); }
   const data = await resp.json().catch(function () { return {}; });
   if (!resp.ok) {
     if (resp.status === 401) {
@@ -276,7 +300,7 @@ async function loadUserData(){
     }
     if(offlineMode) leaveOfflineMode();
     permissionLedger = mapLedgerRows(ledgerRes.data);
-    memoryItems = (memRes.data || []).map(function(r){ return { id:r.id, text:r.text, why:r.why, uses:r.uses || 0, last_used_at:r.last_used_at || null }; });
+    memoryItems = (memRes.data || []).map(function(r){ return { id:r.id, text:r.text, why:r.why, uses:r.uses || 0, last_used_at:r.last_used_at || null, source:r.source, scope:r.scope, not_for:r.not_for, status:r.status, history:r.history, created_at:r.created_at, updated_at:r.updated_at }; });
     continuityLog = mapCaseRows(intRes.data);
     goalsAvailable = !goalRes.error;
     goalItems = goalRes.error ? [] : (goalRes.data || []);
@@ -347,8 +371,22 @@ function renderTeamModal(){
   hasTeam.style.display = 'block';
   document.getElementById('teamNameDisplay').textContent = myTeam.name + (myTeam.isOwner ? ' (you own this team)' : ' (' + myTeam.myRole + ')');
   document.getElementById('teamMemberList').innerHTML = myTeam.members.map(function(m){
-    return '<div style="font-size:0.82rem;color:var(--ink-dim);padding:4px 0;">' + escapeHtml(m.email) + ' — ' + escapeHtml(m.role) + (m.user_id ? '' : ' (invited, not yet joined)') + '</div>';
-  }).join('');
+    const me = currentSession && currentSession.user ? currentSession.user.id : null;
+    const canRemove = myTeam.isOwner && m.user_id !== me;       // the owner removes others, or cancels an invite
+    const canLeave = !myTeam.isOwner && m.user_id === me;       // a member can leave
+    const btn = canRemove ? ' <button class="btn ghost tm-act" data-tm="' + escapeHtml(m.id || '') + '" type="button">' + (m.user_id ? 'Remove' : 'Cancel invite') + '</button>'
+              : canLeave ? ' <button class="btn ghost tm-act" data-tm="' + escapeHtml(m.id || '') + '" type="button">Leave team</button>' : '';
+    return '<div class="tm-row" style="font-size:0.82rem;color:var(--ink-dim);padding:4px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap;">' + escapeHtml(m.email) + ' — ' + escapeHtml(m.role) + (m.user_id ? '' : ' (invited, not yet joined)') + btn + '</div>';
+  }).join('') + '<div id="teamActMsg" role="status" style="font-size:0.8rem;color:var(--ink-faint);padding-top:6px;"></div>';
+  document.querySelectorAll('#teamMemberList .tm-act').forEach(function(b){
+    b.addEventListener('click', async function(){
+      if(b.dataset.confirm !== '1'){ b.dataset.confirm = '1'; b.textContent = 'Confirm'; return; }
+      b.disabled = true;
+      const del = await supa.from('team_members').delete().eq('id', b.dataset.tm);
+      document.getElementById('teamActMsg').textContent = del.error ? 'Could not do that: ' + del.error.message : 'Done.';
+      if(!del.error) loadTeamData();
+    });
+  });
   document.getElementById('teamInviteRow').style.display = myTeam.isOwner ? 'block' : 'none';
 }
 
@@ -411,8 +449,18 @@ function renderStageRail(){
   }).join('');
 }
 
+// Command Center state line. It follows the real stage the person is in, switches to "Failed" when a real
+// request fails, and says "Gathering permitted information" only while pages are really being read.
+const CC_PHASE = { 0:'Waiting for your input', 1:'Understanding your intention', 2:'Planning: choosing capabilities', 3:'Planning: forming a recommendation', 4:'Planning: previewing consequences', 5:'Waiting for your approval', 6:'Executing the approved plan (walkthrough)', 7:'Verifying the outcome', 8:'Waiting for your decision on what to remember' };
+function ccSet(text, kind){
+  const el = document.getElementById('ccStateText'), box = document.getElementById('ccState');
+  if(!el || !box) return;
+  el.textContent = text; box.dataset.kind = kind || 'ok';
+}
+function ccRestore(){ ccSet(CC_PHASE[currentStage] || CC_PHASE[0], 'ok'); }
 function goToStage(n){
   currentStage = n;
+  ccRestore();
   document.querySelectorAll('.stage').forEach(function(s){
     s.classList.toggle('visible', Number(s.dataset.stage) === n);
   });
@@ -478,6 +526,7 @@ function understandingProblem(u){
 
 async function runUnderstandingInner(){
   renderUnderstandingLoading();
+  const br = document.getElementById('exBridge'); if(br) br.style.display = /expense|spend|spending|cost|budget/i.test(session.intention || '') ? '' : 'none';
   document.getElementById('confirmUnderstandingBtn').style.display = 'none';
   document.getElementById('retryUnderstandingBtn').style.display = 'none';
   document.getElementById('liveBadge').textContent = 'AI is thinking…';
@@ -933,6 +982,7 @@ async function runOutcomeAndLearning(flags){
 }
 async function runOutcomeAndLearningInner(flags){
   let outcomeFailed = false;
+  session.outcomeFailed = false;
   try{
     session.outcome = await callFn('outcome', {
       intention: session.intention,
@@ -944,7 +994,7 @@ async function runOutcomeAndLearningInner(flags){
       language: selectedLanguage,
     });
   } catch(err){
-    outcomeFailed = true;
+    outcomeFailed = true; session.outcomeFailed = true;
     session.outcome = { expected: session.consequence ? session.consequence.expected : '', actual: 'Live outcome call failed: ' + (err && err.message ? err.message : 'unknown error'), succeeded: '', failed: '' };
   }
   renderOutcome();
@@ -962,8 +1012,26 @@ async function runOutcomeAndLearningInner(flags){
   }
 }
 
+// Verification status is worked out by code from the run log, never by the AI.
+// SUCCESSFUL needs at least one real action the server confirmed and no failed one.
+// An email is "accepted by the provider": delivery to the inbox is not something we can verify.
+function verificationStatus(){
+  const log = session.execLog || [];
+  const okN = log.filter(function(x){ return /^Real email sent|^Published a read-only case link/.test(x); }).length;
+  const badN = log.filter(function(x){ return /^Real email send failed/.test(x); }).length;
+  const f = session.lastOutcomeFlags || {};
+  if(session.outcomeFailed) return { s:'UNVERIFIED', cls:'warn', why:'The outcome step failed, so nothing about this run could be checked.' };
+  if(okN && badN) return { s:'PARTIALLY SUCCESSFUL', cls:'warn', why: okN + ' real action(s) confirmed by the server, ' + badN + ' failed.' };
+  if(badN) return { s:'FAILED', cls:'bad', why: badN + ' real action(s) were attempted and failed.' };
+  if(okN) return { s:'SUCCESSFUL', cls:'ok', why: okN + ' real action(s) confirmed by the server. An email is accepted by the email provider; delivery to the inbox is not verified.' };
+  if(f.rejected) return { s:'UNVERIFIED', cls:'warn', why:'You rejected the plan, so nothing ran.' };
+  return { s:'UNVERIFIED', cls:'warn', why:'No outside action ran. This was a walkthrough of the plan, so there is nothing in the real world to verify.' };
+}
 function renderOutcome(){
   const o = session.outcome;
+  const vs = verificationStatus();
+  const sEl = document.getElementById('oc-status');
+  sEl.innerHTML = '<span class="chip ' + vs.cls + '">' + escapeHtml(vs.s) + '</span> ' + escapeHtml(vs.why);
   document.getElementById('oc-expected').textContent = o.expected;
   document.getElementById('oc-actual').textContent = o.actual;
   document.getElementById('oc-succeeded').textContent = o.succeeded;
@@ -1003,12 +1071,13 @@ document.getElementById('approveLearningBtn').addEventListener('click', async fu
     const item = {
       text: session.learning.proposal,
       why: 'From an intention in ' + session.learning.domain + ', approved ' + new Date().toLocaleDateString(),
+      source: 'approved learning from a case', created_at: new Date().toISOString(), status: 'approved', history: [],
     };
     memoryItems.unshift(item);
     renderMemoryList();
     if(storageAvailable && supa && currentUser){
       try{
-        const ins = await supa.from('memory_items').insert({ user_id: currentUser.id, text: item.text, why: item.why, domain: session.learning.domain }).select('id').single();
+        const ins = await supa.from('memory_items').insert({ user_id: currentUser.id, text: item.text, why: item.why, domain: session.learning.domain, source: 'approved learning from a case', history: [{ at: new Date().toISOString(), change: 'created from an approved learning' }] }).select('id').single();
         if(ins.error) throw ins.error;
         item.id = ins.data.id; item.uses = 0;
         scheduleSnapshot();
@@ -1311,15 +1380,33 @@ function usedLine(x){
   if(x.last_used_at){ const d = Math.max(0, Math.round((Date.now() - Date.parse(x.last_used_at)) / 86400000)); t += ', last ' + (d===0 ? 'today' : d + ' day' + (d===1?'':'s') + ' ago'); }
   return t;
 }
+function memDate(iso){ try{ return new Date(iso).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}); }catch(e){ return ''; } }
 function renderMemoryList(){
   const el = document.getElementById('memoryList');
-  if(!memoryItems.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:20px;">{nothing remembered yet, approve a learning to see it here}</div>'; return; }
-  el.innerHTML = memoryItems.map(function(m,i){
-    return '<div class="mem-item"><div><div class="mi-text">'+escapeHtml(m.text)+'</div><div class="mi-why">'+escapeHtml(m.why)+' · '+escapeHtml(usedLine(m))+'</div></div><div class="mi-actions"><button data-i="'+i+'" class="del-mem">Forget</button></div></div>';
+  const qEl = document.getElementById('memSearch');
+  const q = qEl ? qEl.value.trim().toLowerCase() : '';
+  const shown = memoryItems.map(function(m,i){ return { m:m, i:i }; }).filter(function(x){
+    if(!q) return true;
+    return [x.m.text, x.m.scope, x.m.source, x.m.why].join(' ').toLowerCase().indexOf(q) >= 0;
+  });
+  if(!memoryItems.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:20px;">Nothing remembered yet. Add a memory above, or approve a learning at the end of a case.</div>'; return; }
+  if(!shown.length){ el.innerHTML = '<div class="drawer-empty" style="margin-top:20px;">No memory matches "' + escapeHtml(q) + '".</div>'; return; }
+  el.innerHTML = shown.map(function(x){
+    const m = x.m, i = x.i;
+    const sup = m.status === 'superseded';
+    const nf = Array.isArray(m.not_for) && m.not_for.length ? ' · not used for: ' + m.not_for.map(escapeHtml).join(', ') : '';
+    const hist = Array.isArray(m.history) ? m.history : [];
+    return '<div class="mem-item' + (sup ? ' superseded' : '') + '" data-id="' + escapeHtml(m.id || '') + '"><div class="mi-main"><div class="mi-text">' + escapeHtml(m.text) + (sup ? ' <span class="chip warn">replaced</span>' : '') + '</div>' +
+      '<div class="mi-why">' + escapeHtml(m.why || '') + '</div>' +
+      '<div class="mi-meta">Source: ' + escapeHtml(m.source || 'approved learning') + ' · Saved ' + memDate(m.created_at) + (m.updated_at && m.updated_at !== m.created_at ? ' · Updated ' + memDate(m.updated_at) : '') + ' · Approved' + '</div>' +
+      '<div class="mi-meta">Used for: ' + (m.scope ? escapeHtml(m.scope) : 'everything') + nf + ' · ' + escapeHtml(usedLine(m)) + '</div>' +
+      '<div class="mi-hist" hidden>' + (hist.length ? hist.map(function(h){ return '<div>' + memDate(h.at) + ': ' + escapeHtml(h.change || '') + (h.previous_text ? ' (was: "' + escapeHtml(h.previous_text) + '")' : '') + (h.corrected_text ? ' (now: "' + escapeHtml(h.corrected_text) + '")' : '') + '</div>'; }).join('') : '<div>No changes yet.</div>') + '</div>' +
+      '<div class="mi-edit" hidden></div></div>' +
+      '<div class="mi-actions">' + (sup ? '' : '<button class="btn ghost mem-correct" data-i="' + i + '" type="button">Correct</button><button class="btn ghost mem-edit" data-i="' + i + '" type="button">Edit</button>') + '<button class="btn ghost mem-hist" data-i="' + i + '" type="button">History</button><button data-i="' + i + '" class="btn ghost del-mem" type="button">Forget</button></div></div>';
   }).join('');
   el.querySelectorAll('.del-mem').forEach(function(b){
     b.addEventListener('click', async function(){
-      if(offlineMode){ notice('You are offline. Reconnect to forget a lesson.'); return; }
+      if(offlineMode){ notice('You are offline. Reconnect to forget a memory.'); return; }
       const removed = memoryItems.splice(Number(b.dataset.i),1)[0];
       renderMemoryList();
       if(removed && removed.id && storageAvailable && supa){
