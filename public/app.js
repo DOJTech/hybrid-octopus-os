@@ -77,6 +77,10 @@ async function callFnInner(name, payload, retried, method) {
       }
       throw new Error('Your session ended. Please reload the page to continue.');
     }
+    if (data && data.error === 'second_factor_required' && retried !== 'mfa' && window.HOS_mfa) {
+      try { await window.HOS_mfa.prompt(); } catch (e) { throw new Error('Cancelled. Nothing was done, because the code was not entered.'); }
+      return callFnInner(name, payload, 'mfa', method);
+    }
     throw new Error((data && data.message) || ('Something went wrong (' + resp.status + '). Please try again.'));
   }
   return data;
@@ -268,7 +272,19 @@ function routeLine(route){
   const secs = (route.ms / 1000).toFixed(1);
   return 'Answered by <b>' + escapeHtml(route.model.label) + '</b> (' + escapeHtml(route.model.where) + ', ' + escapeHtml(route.model.tier) + ' model) in ' + secs + 's. Why this model: ' + escapeHtml(route.why) +
     (route.fallbackUsed ? ' <span class="fb">Fallback used: the first choice did not answer, so the next model took over.</span>' : '') +
-    (route.demoted && route.demoted.length ? ' <span class="fb">Skipped as first choice because it has been failing recently: ' + route.demoted.map(escapeHtml).join(', ') + '.</span>' : '');
+    (route.demoted && route.demoted.length ? ' <span class="fb">Skipped as first choice because it has been failing recently: ' + route.demoted.map(escapeHtml).join(', ') + '.</span>' : '') +
+    evalLine(route);
+}
+function evalLine(route){
+  var out = '';
+  var ev = route && route.evaluation;
+  if(ev && typeof ev.score === 'number'){
+    var miss = (ev.checks || []).filter(function(c){ return !c.ok; }).map(function(c){ return c.name; });
+    out += ' <span class="ev ' + (ev.score >= 85 ? 'good' : 'warn') + '" title="' + escapeHtml(ev.note || '') + '">Completeness check: ' + ev.passed + ' of ' + ev.total + ' parts' + (miss.length ? ' (short on: ' + escapeHtml(miss.join(', ')) + ')' : '') + '.</span>';
+  }
+  var t = route && route.tokens;
+  if(t && (t.input || t.output)) out += ' <span class="ev">Used ' + (t.input + t.output).toLocaleString() + ' tokens (' + t.input.toLocaleString() + ' in, ' + t.output.toLocaleString() + ' out).' + (route.cost && typeof route.cost.usd === 'number' ? ' About $' + route.cost.usd.toFixed(route.cost.usd < 0.01 ? 5 : 3) + ' at the prices set for this deployment.' : ' Cost not estimated.') + '</span>';
+  return out;
 }
 function showRoute(id, route){
   const el = document.getElementById(id); if(!el) return;
@@ -592,6 +608,10 @@ function renderUnderstandingLoading(){
 
 function renderUnderstanding(){
   const u = session.understanding;
+  (function(){ var el = document.getElementById('f-risklevel'); if(!el) return;
+    var t = {high:'High', medium:'Medium', low:'Low'}[u.riskLevel];
+    el.textContent = t ? ('Risk level: ' + t + ' (set by code from your wording, not by the AI).' + (u.riskLevel === 'high' ? ' If this case belongs to a team with two or more owners or approvers, a second person must also approve before a real action runs.' : '')) : '';
+  })();
   document.getElementById('f-objective').value = u.objective;
   document.getElementById('f-context').value = u.context;
   document.getElementById('f-outcome').value = u.outcome;
@@ -731,6 +751,9 @@ function renderRecommendation(){
   document.getElementById('recoEvidence').innerHTML = r.evidence.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
   document.getElementById('recoRisks').innerHTML = r.risks.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
   document.getElementById('recoAlternatives').innerHTML = r.alternatives.map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('');
+  var li = function(a){ return (a && a.length ? a : []).map(function(x){return '<li>'+escapeHtml(x)+'</li>';}).join('') || '<li class="none">Nothing listed for this one.</li>'; };
+  document.getElementById('recoMissing').innerHTML = li(r.missingInfo);
+  document.getElementById('recoVerify').innerHTML = li(r.verifyBefore);
   document.getElementById('recoMemoryNote').textContent = '';
   renderContextBox(r);
   showRoute('recoRoute', r.route);

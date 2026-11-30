@@ -266,7 +266,13 @@
       (renameAvailable ? '<label class="mf-l" for="cfName">Case name</label><div class="gf-row"><input id="cfName" maxlength="120" value="' + esc(c.title || '') + '" placeholder="' + esc(String(c.intention || '').slice(0, 60)) + '"><button class="btn ghost" id="cfRenameBtn" type="button">Save name</button></div><span class="gf-status" id="cfManageMsg" role="status"></span>' : '<p class="mf-note">Renaming needs the latest hardening.sql to be run once in Supabase.</p><span class="gf-status" id="cfManageMsg" role="status"></span>') +
       '<div class="gf-row" style="margin-top:10px"><button class="btn ghost" id="cfDeleteBtn" type="button">Delete this case</button></div></div>';
     var u = c.understanding || {}, rec = c.recommendation || {}, con = c.consequence || {}, out = c.outcome || {}, lr = c.learning || {};
-    det.innerHTML = manage +
+    var second = '';
+    if (c.team_id && c.user_id !== currentUser.id) {
+      second = '<div class="rep-sec" id="cfSecond"><h4>Second approval</h4><p style="color:var(--ink-dim);font-size:0.84rem;line-height:1.55;">This case belongs to a team. If it is high risk and the team has two owners or approvers, a second person must approve before a real action runs. Your approval is recorded in the ledger under your name, lasts 30 minutes and can be revoked.</p>' +
+        '<div class="gf-row"><select id="cfSecondKind" aria-label="What are you approving"><option value="email">Sending the email</option><option value="connector">Sending to a company system</option><option value="share">Sharing a read-only link</option><option value="research">Reading the supplied sources</option><option value="secops">Applying the security action</option></select>' +
+        '<button class="btn primary" id="cfSecondBtn" type="button">I also approve this action</button></div><p id="cfSecondMsg" role="status" class="mf-note"></p></div>';
+    }
+    det.innerHTML = second + manage +
       sec('Intention', '<p>' + esc(c.intention) + '</p><p class="m" style="color:var(--ink-faint);font-size:0.75rem;">' + esc(c.domain || 'general') + ' &middot; ' + esc(c.status || '') + ' &middot; ' + esc(new Date(c.created_at).toLocaleString()) + '</p>') +
       sec('Understanding', p('Objective', u.objective) + p('Context', u.context) + p('Success looks like', u.outcome) + p('Timeline', u.timeline) + (u.risks && u.risks.length ? '<p><b>Risks:</b></p>' + list(u.risks) : '')) +
       sec('Recommendation', p('Recommendation', rec.headline) + p('Confidence', typeof rec.confidence === 'number' ? rec.confidence + '%' : '') + (rec.reasoning && rec.reasoning.length ? '<p><b>Reasoning:</b></p>' + list(rec.reasoning) : '')) +
@@ -286,6 +292,13 @@
   document.addEventListener('click', async function (e) {
     var id = e.target && e.target.id; if (!currentCase || !currentCase.intention) return;
     var msg = $('cfManageMsg'), cid = currentCase.intention.id;
+    if (id === 'cfSecondBtn') {
+      var W = { email: 'Approved sending the email (second approver)', connector: 'Approved sending to a company system: second approver', share: 'Approved sharing a read-only link to this case (second approver)', research: 'Approved research on supplied sources (second approver)', secops: 'Approved security action (second approver)' };
+      var sm = $('cfSecondMsg'); e.target.disabled = true;
+      try { await callFn('ledger', { action: 'granted', stage: 'Approval', intentionId: cid, permission: W[$('cfSecondKind').value] || W.email }); sm.textContent = 'Recorded. Your approval is valid for 30 minutes.'; }
+      catch (err) { sm.textContent = 'Not recorded: ' + (err && err.message ? err.message : 'unknown error'); }
+      e.target.disabled = false; return;
+    }
     if (id === 'cfRenameBtn') {
       var name = $('cfName').value.trim().slice(0, 120);
       var r = await supa.from('intentions').update({ title: name || null }).eq('id', cid);
@@ -346,6 +359,10 @@
     { label: 'Verify ledger integrity', hint: 'recompute every hash', run: function () { clickId('trustBtn'); setTimeout(function () { clickId('verifyLedgerBtn'); }, 50); } },
     { label: 'Export ledger as CSV', hint: 'download', run: function () { clickId('exportCsvBtn'); } },
     { label: 'Export ledger as PDF report', hint: 'download', run: function () { clickId('exportPdfBtn'); } },
+    { label: 'Private vault', hint: 'end-to-end encrypted notes', run: function () { clickId('vaultMenuBtn'); } },
+    { label: 'Specialist tools', hint: 'read an image, review code', run: function () { clickId('specialistMenuBtn'); } },
+    { label: 'Investor Proof Mode', hint: 'working, demo, future', run: function () { clickId('proofModeMenuBtn'); } },
+    { label: 'Privacy and Security Center', hint: 'seven controls', run: function () { clickId('privacyMenuBtn'); } },
     { label: 'Open Memory', hint: 'what Octopus remembers', run: function () { clickId('memoryBtn'); } },
     { label: 'Open Team', hint: 'invite and roles', run: function () { clickId('teamBtn'); } },
     { label: 'My data and account', hint: 'export or delete', run: function () { clickId('accountBtn'); } },

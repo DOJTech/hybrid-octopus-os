@@ -63,6 +63,9 @@ create policy "own dispatches select" on public.email_dispatches for select usin
 
 -- ---------------------------------------------------------------- 5. ledger chain
 revoke insert, update on public.permission_ledger from anon, authenticated;
+-- Defense in depth: browsers never need these three privileges on any table, and TRUNCATE is not covered by row level security.
+revoke truncate, references, trigger on all tables in schema public from anon, authenticated;
+alter default privileges in schema public revoke truncate, references, trigger on tables from anon, authenticated;
 drop policy if exists "own rows only - ledger insert" on public.permission_ledger;
 do $$
 begin
@@ -495,12 +498,94 @@ do $$ begin
   alter table public.memory_items add constraint memory_scope_len check (scope is null or char_length(scope) <= 120);
 exception when duplicate_object then null; end $$;
 
+-- ---------------------------------------------------------------- v9.8: signed checkpoints and company-system connector
+-- A checkpoint is the ledger head (and entry count) signed by the server's own key. It lets anyone holding the public key
+-- prove the ledger had this exact history at that time. It is signed by the operator, not witnessed by an outside party.
+create table if not exists public.ledger_checkpoints (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  entry_count integer not null check (entry_count >= 0),
+  head_hash text not null,
+  payload text not null,
+  signature text not null,
+  key_id text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists ledger_checkpoints_user_idx on public.ledger_checkpoints (user_id, created_at desc);
+alter table public.ledger_checkpoints enable row level security;
+drop policy if exists "own ledger_checkpoints select" on public.ledger_checkpoints;
+create policy "own ledger_checkpoints select" on public.ledger_checkpoints for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.ledger_checkpoints from anon, authenticated;
+
+-- One approved message sent to a company system the operator has allow-listed. One approval, one send.
+create table if not exists public.connector_dispatches (
+  id uuid primary key default gen_random_uuid(),
+  approval_id uuid not null,
+  user_id uuid not null references auth.users on delete cascade,
+  intention_id uuid references public.intentions(id) on delete set null,
+  destination_host text not null,
+  status text not null default 'pending' check (status in ('pending','sent','failed')),
+  http_status integer,
+  response_hash text,
+  created_at timestamptz not null default now(),
+  unique (approval_id)
+);
+alter table public.connector_dispatches enable row level security;
+drop policy if exists "own connector_dispatches select" on public.connector_dispatches;
+create policy "own connector_dispatches select" on public.connector_dispatches for select using (auth.uid() = user_id);
+revoke insert, update, delete on public.connector_dispatches from anon, authenticated;
+
+-- ---------------------------------------------------------------- private vault (end-to-end encrypted notes)
+-- The browser encrypts and decrypts with a key made from the person's passphrase (PBKDF2 -> AES-GCM).
+-- These tables only ever hold ciphertext, a random salt and random IVs. The server and the database
+-- never see the passphrase, the key or any plain text. A lost passphrase cannot be recovered.
+create table if not exists public.vault_meta (
+  user_id uuid primary key references auth.users on delete cascade,
+  salt text not null check (length(salt) between 16 and 64),
+  iterations integer not null check (iterations between 100000 and 2000000),
+  check_iv text not null check (length(check_iv) between 8 and 64),
+  check_ct text not null check (length(check_ct) between 16 and 400),
+  created_at timestamptz not null default now()
+);
+create table if not exists public.vault_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  iv text not null check (length(iv) between 8 and 64),
+  ct text not null check (length(ct) between 16 and 24000),
+  created_at timestamptz not null default now()
+);
+create index if not exists vault_items_user on public.vault_items(user_id, created_at desc);
+alter table public.vault_meta enable row level security;
+alter table public.vault_items enable row level security;
+drop policy if exists "own vault_meta select" on public.vault_meta;
+drop policy if exists "own vault_meta insert" on public.vault_meta;
+drop policy if exists "own vault_items select" on public.vault_items;
+drop policy if exists "own vault_items insert" on public.vault_items;
+drop policy if exists "own vault_items delete" on public.vault_items;
+create policy "own vault_meta select" on public.vault_meta for select using (auth.uid() = user_id);
+create policy "own vault_meta insert" on public.vault_meta for insert with check (auth.uid() = user_id);
+create policy "own vault_items select" on public.vault_items for select using (auth.uid() = user_id);
+create policy "own vault_items insert" on public.vault_items for insert with check (auth.uid() = user_id);
+create policy "own vault_items delete" on public.vault_items for delete using (auth.uid() = user_id);
+revoke update on public.vault_meta from anon, authenticated;   -- the salt and check value never change, so a vault cannot be silently re-keyed
+revoke update on public.vault_items from anon, authenticated;
+revoke delete on public.vault_meta from anon, authenticated;
+create or replace function public.hos_vault_cap() returns trigger language plpgsql as $$
+begin
+  if (select count(*) from public.vault_items where user_id = new.user_id) >= 200 then
+    raise exception 'vault is full (200 notes)';
+  end if;
+  return new;
+end $$;
+drop trigger if exists hos_vault_cap_t on public.vault_items;
+create trigger hos_vault_cap_t before insert on public.vault_items for each row execute function public.hos_vault_cap();
+
 -- ---------------------------------------------------------------- install check
 -- The last result shows one row per required table. Every row must say ok = true.
 select t.name as required_table, (to_regclass('public.' || t.name) is not null) as ok
 from (values ('intentions'),('permission_ledger'),('memory_items'),('api_usage'),('ip_usage'),('model_stats'),('email_dispatches'),
              ('teams'),('team_members'),('goals'),('case_shares'),('intention_events'),('tool_runs'),('security_events'),
-             ('sandbox_controls')) as t(name)
+             ('sandbox_controls'),('ledger_checkpoints'),('connector_dispatches'),('vault_meta'),('vault_items')) as t(name)
 union all
 select 'memory_items has scope and history columns', (select count(*) = 4 from information_schema.columns where table_schema='public' and table_name='memory_items' and column_name in ('scope','not_for','status','history'))
 union all
