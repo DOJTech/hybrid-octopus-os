@@ -39,6 +39,26 @@ function ageDays(iso) {
   return isFinite(t) ? Math.max(0, (Date.now() - t) / 86400000) : 365;
 }
 
+// Where a memory may be used. A memory with a scope applies only when EVERY word of the scope
+// appears in the request (so "investor reports" applies to "write an investor report" but not to
+// "summarise this report"). A memory marked not_for is skipped when the request is in that context,
+// which is how a corrected preference stops an outdated one from being used where it no longer applies.
+// Superseded memories are never used. Plain word matching, so every decision can be explained.
+function inContext(phrase, queryToks) {
+  const p = tokens(phrase);
+  if (!p.length) return false;
+  const q = new Set(queryToks);
+  return p.every(function (t) { return q.has(t); });
+}
+function applies(item, query) {
+  if (item.status === 'superseded') return { ok: false, why: 'replaced by a newer version' };
+  const q = tokens(query);
+  const nf = Array.isArray(item.not_for) ? item.not_for : [];
+  for (let i = 0; i < nf.length; i++) if (inContext(nf[i], q)) return { ok: false, why: 'corrected for: ' + nf[i] };
+  if (item.scope && !inContext(item.scope, q)) return { ok: false, why: 'only applies to: ' + item.scope };
+  return { ok: true, why: item.scope ? 'applies to: ' + item.scope : 'applies everywhere' };
+}
+
 // items: [{ id, kind: 'goal'|'lesson', text, domain, created_at, boost }]
 // returns the same items with score, matched[] and reason, best first.
 function rank(items, query, opts) {
@@ -92,10 +112,11 @@ async function retrieveContext(sb, userId, query, opts) {
     return { id: g.id, kind: 'goal', title: g.title, text: g.title + ' ' + (g.details || ''), details: g.details || '', domain: '', created_at: g.updated_at || g.created_at, boost: g.status === 'active' ? 1.25 : 1, uses: g.uses || 0 };
   });
   const lessonItems = corpus.lessons.map(function (m) {
-    return { id: m.id, kind: 'lesson', title: '', text: m.text + ' ' + (m.why || ''), body: m.text, why: m.why || '', domain: m.domain || '', created_at: m.created_at, boost: 1, uses: m.uses || 0 };
+    return { id: m.id, kind: 'lesson', title: '', text: m.text + ' ' + (m.why || ''), body: m.text, why: m.why || '', domain: m.domain || '', scope: m.scope || '', not_for: m.not_for || [], status: m.status || 'approved', created_at: m.created_at, boost: 1, uses: m.uses || 0 };
   });
   let goals = rank(goalItems, query, o).slice(0, o.kGoals);
-  const lessons = rank(lessonItems, query, o).slice(0, o.kLessons);
+  const usable = lessonItems.filter(function (m) { return applies(m, query).ok; });
+  const lessons = rank(usable, query, o).slice(0, o.kLessons).map(function (m) { return Object.assign({}, m, { reason: m.reason + ' · ' + applies(m, query).why }); });
   // A goal the person is clearly still working on is useful context even when
   // the wording does not overlap. Only the single most recent active one, and
   // it says so honestly.
@@ -148,4 +169,4 @@ async function markUsed(sb, used, ctx) {
   await Promise.all(jobs);
 }
 
-module.exports = { tokens, rank, retrieveContext, promptBlock, usedFromRefs, markUsed };
+module.exports = { tokens, rank, applies, inContext, retrieveContext, promptBlock, usedFromRefs, markUsed };

@@ -1,4 +1,4 @@
-const { api, cleanText, json, ApiError, log } = require('./_common');
+const { assertStrongAuth, api, cleanText, json, ApiError, log } = require('./_common');
 const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 const { verifyApproval } = require('./_permissions');
 const { recordEvent } = require('./_events');
@@ -24,6 +24,7 @@ const GLOBAL_DAILY_CAP = Number(process.env.HOS_GLOBAL_EMAIL_CAP) || 200; // acr
 const EMAIL_RE = /^[^\s@<>"',;:()]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$/;
 
 exports.handler = api(async function (ctx) {
+  assertStrongAuth(ctx);
   const to = cleanText(ctx.body.to, 254);
   const subject = cleanText(ctx.body.subject, 150).replace(/[\r\n]+/g, ' ');
   const text = cleanText(ctx.body.text, 4000);

@@ -109,6 +109,23 @@ async function requireUser(event) {
   }
 }
 
+// Second factor. Once a person has verified an authenticator app, approvals and real-world actions
+// need a session that has passed the code check (the token says so in its "aal" claim, and the
+// token itself was just verified with the auth service). Nothing is enforced for people who have
+// not turned this on.
+function sessionAal(event) {
+  try {
+    const h = (event.headers || {}); const t = String(h.authorization || h.Authorization || '').replace(/^Bearer\s+/i, '');
+    const part = t.split('.')[1]; if (!part) return 'aal1';
+    const payload = JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    return payload && payload.aal === 'aal2' ? 'aal2' : 'aal1';
+  } catch (e) { return 'aal1'; }
+}
+function assertStrongAuth(ctx) {
+  const enrolled = (ctx.user && ctx.user.factors || []).some(function (f) { return f && f.status === 'verified'; });
+  if (enrolled && ctx.aal !== 'aal2') throw new ApiError(403, 'second_factor_required', 'Enter the code from your authenticator app to continue.');
+}
+
 // ---------- the model ----------
 // Which model answers is decided by the router in _models.js (task based,
 // with fallback). These wrappers keep the safe error behaviour in one place.
@@ -139,16 +156,17 @@ async function callModel(prompt, maxTokens, task) {
 
 // JSON answer plus the route record. A model that answers with unreadable
 // JSON counts as a failure, so the next model in line gets a chance.
-async function callModelJson(prompt, maxTokens, task) {
+async function callModelJson(prompt, maxTokens, task, extra) {
   try {
     const r = await router.callRouted(prompt, maxTokens, task || 'default', {
-      systemPrompt: SYSTEM_PROMPT, log: log, sb: telemetryClient(),
+      systemPrompt: SYSTEM_PROMPT, log: log, sb: telemetryClient(), images: extra && extra.images,
       validate: function (text) {
         const v = parseJsonLoose(text);
         if (!v || typeof v !== 'object' || Array.isArray(v)) throw new Error('not an object');
         return v;
       },
     });
+    try { r.route.evaluation = require('./_eval').evaluate(task, r.value); } catch (e) { r.route.evaluation = null; }
     return { data: r.value, route: r.route };
   } catch (err) { throw modelFailure(err); }
 }
@@ -275,12 +293,27 @@ function languageInstruction(langCode) {
 // method check, body size cap, auth, rate limit, JSON parse, and a
 // catch-all that never leaks internals. The handler receives
 // { event, user, supabase, body, rid } and returns json(...) or throws ApiError.
+// Browsers always send an Origin header on cross-site requests. If one is present it must be this very site,
+// so another website cannot make a visitor's browser call these endpoints. Callers with no Origin header
+// (scripts, tests) are not browsers, and they still need a valid bearer token.
+function sameOrigin(event) {
+  const h = event.headers || {};
+  const origin = h.origin || h.Origin;
+  if (!origin) return true;
+  const host = String(h['x-forwarded-host'] || h.host || h.Host || '').split(',')[0].trim().toLowerCase();
+  if (!host) return false;
+  try { return new URL(origin).host.toLowerCase() === host; } catch (e) { return false; }
+}
+// Keys that can change how objects behave are dropped from every request body before any handler sees it.
+function safeReviver(k, v) { return (k === '__proto__' || k === 'constructor' || k === 'prototype') ? undefined : v; }
+
 function api(handlerFn, opts) {
   const o = Object.assign({ rateLimit: true, maxBody: 30000, method: 'POST' }, opts || {});
   return async function (event) {
     const rid = crypto.randomUUID().slice(0, 8);
     try {
       if (event.httpMethod !== o.method) return json(405, { error: 'method_not_allowed', requestId: rid });
+      if (!sameOrigin(event)) return json(403, { error: 'bad_origin', message: 'This request did not come from this site.', requestId: rid });
       if ((event.body || '').length > o.maxBody) return json(413, { error: 'too_large', message: 'That request is too large.', requestId: rid });
 
       const auth = o.auth === false ? { user: null, supabase: getSupabaseAdmin() } : await requireUser(event);
@@ -295,11 +328,11 @@ function api(handlerFn, opts) {
 
       let body = {};
       if (o.method === 'POST') {
-        try { body = event.body ? JSON.parse(event.body) : {}; } catch (e) { return json(400, { error: 'bad_json', message: 'Malformed request.', requestId: rid }); }
+        try { body = event.body ? JSON.parse(event.body, safeReviver) : {}; } catch (e) { return json(400, { error: 'bad_json', message: 'Malformed request.', requestId: rid }); }
         if (!body || typeof body !== 'object' || Array.isArray(body)) return json(400, { error: 'bad_json', message: 'Malformed request.', requestId: rid });
       }
 
-      return await handlerFn({ event: event, user: auth.user, supabase: auth.supabase, body: body, rid: rid });
+      return await handlerFn({ event: event, user: auth.user, supabase: auth.supabase, body: body, rid: rid, aal: auth.user ? sessionAal(event) : null });
     } catch (err) {
       if (err instanceof ApiError) {
         return json(err.status, { error: err.code, message: err.message, requestId: rid });
@@ -311,7 +344,7 @@ function api(handlerFn, opts) {
 }
 
 module.exports = {
-  getSupabaseAdmin, clientIp, hashIp, requireUser, callClaude, callModel, callModelJson, checkRateLimit, getRecentMemory,
+  assertStrongAuth, getSupabaseAdmin, clientIp, hashIp, requireUser, callClaude, callModel, callModelJson, checkRateLimit, getRecentMemory,
   languageInstruction, SUPPORTED_LANGUAGES, parseJsonLoose, parseModelJson, json,
-  ApiError, api, log, shortUser, cleanText, boundedJson, fence, DAILY_LIMIT,
+  ApiError, api, sameOrigin, log, shortUser, cleanText, boundedJson, fence, DAILY_LIMIT,
 };

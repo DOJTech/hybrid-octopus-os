@@ -17,6 +17,7 @@ const ledgerCore = require(F + '/_ledger');
 const sendEmail = require(F + '/send-email').handler;
 const ledgerFn = require(F + '/ledger').handler;
 const understand = require(F + '/understand').handler;
+const connectorFn = require(F + '/connector-send');
 
 const INT = '11111111-1111-4111-8111-111111111111';
 const APPR = '22222222-2222-4222-8222-222222222222';
@@ -381,4 +382,207 @@ test('account: export includes goals and delete removes them', async function ()
   assert.equal(ex.body.goals.length, 1);
   await call(account, { action: 'delete', confirm: 'DELETE' });
   assert.deepEqual(fake.tables.goals.map(function (g) { return g.id; }), ['g2']);
+});
+
+test('v9.8: a recommendation carries missing info, what to verify, a completeness check and real token counts (no invented cost)', async function () {
+  const body = { headline: 'Run a small pilot first', confidence: 60, reasoning: ['a', 'b', 'c'], evidence: ['e'], risks: ['r1', 'r2'], alternatives: ['x', 'y'], missingInfo: ['Current monthly revenue'], verifyBefore: ['Confirm the lease terms'] };
+  global.fetch = async function () { return { ok: true, status: 200, json: async function () { return { choices: [{ message: { content: JSON.stringify(body) } }], usage: { prompt_tokens: 410, completion_tokens: 220 } }; } }; };
+  const r = await call(recommend, { intention: 'Decide whether to open a second shop by March', understanding: { domain: 'business', objective: 'expand' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.missingInfo, ['Current monthly revenue']);
+  assert.deepEqual(r.body.verifyBefore, ['Confirm the lease terms']);
+  assert.equal(r.body.route.evaluation.score, 100);
+  assert.deepEqual(r.body.route.tokens, { input: 410, output: 220 });
+  assert.equal(r.body.route.cost, null, 'no prices configured, so no cost is invented');
+  process.env.HOS_PRICES = JSON.stringify({ 'gpt-oss-120b': { in: 1, out: 2 }, 'gpt-oss-20b': { in: 1, out: 2 }, 'llama-3.3-70b': { in: 1, out: 2 }, 'llama-3.1-8b': { in: 1, out: 2 } });
+  const rp = await call(recommend, { intention: 'Decide whether to open a second shop by March', understanding: { domain: 'business', objective: 'expand' } });
+  assert.equal(rp.body.route.cost.usd, (410 * 1 + 220 * 2) / 1e6);
+  delete process.env.HOS_PRICES;
+  // a thin answer is scored honestly low and names what is short
+  global.fetch = async function () { return { ok: true, status: 200, json: async function () { return { choices: [{ message: { content: JSON.stringify({ headline: 'ok', confidence: 50, reasoning: [], evidence: [], risks: [], alternatives: [] }) } }] }; } }; };
+  const t = await call(recommend, { intention: 'Decide whether to open a second shop by March', understanding: { domain: 'business' } });
+  assert.ok(t.body.route.evaluation.score < 50);
+  assert.equal(t.body.route.tokens, null);
+  assert.deepEqual(t.body.missingInfo, []);
+});
+
+test('v9.8: once an authenticator app is verified, approvals and real actions need a second-factor session; revoking stays open', async function () {
+  seed();
+  const payload = Buffer.from(JSON.stringify({ aal: 'aal2' })).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  const body = { to: 'a@b.co', subject: 's', text: 't', approvalId: APPR, intentionId: INT };
+  const weak = await call(sendEmail, body, 'mfa-weak');
+  assert.equal(weak.status, 403); assert.equal(weak.body.error, 'second_factor_required');
+  const grant = await call(ledgerFn, { action: 'granted', stage: 'Approval', permission: 'x', intentionId: INT }, 'mfa-weak');
+  assert.equal(grant.body.error, 'second_factor_required', 'granting an approval needs the second factor');
+  const revoke = await call(ledgerFn, { action: 'revoked', stage: 'Approval', permission: 'x [approval:' + APPR + ']', intentionId: INT }, 'mfa-weak');
+  assert.notEqual(revoke.body.error, 'second_factor_required', 'taking an approval back never needs the second factor');
+  const strong = await call(sendEmail, body, 'mfa.' + payload + '.sig');
+  assert.notEqual(strong.body.error, 'second_factor_required', 'an aal2 session passes the check');
+  const normal = await call(sendEmail, body, 'good');
+  assert.notEqual(normal.body.error, 'second_factor_required', 'people who never enrolled are unaffected');
+});
+
+test('v9.8: signed checkpoints are real Ed25519 signatures over the true ledger head, and are refused when not configured or empty', async function () {
+  const crypto = require('crypto');
+  const checkpoint = require(F + '/checkpoint').handler;
+  delete process.env.HOS_SIGNING_KEY;
+  seed();
+  const off = await call(checkpoint, { action: 'create' });
+  assert.equal(off.status, 503); assert.equal(off.body.error, 'not_configured');
+  const kp = crypto.generateKeyPairSync('ed25519');
+  process.env.HOS_SIGNING_KEY = kp.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
+  fake = makeFake({ permission_ledger: [], ledger_checkpoints: [] });
+  const empty = await call(checkpoint, { action: 'create' });
+  assert.equal(empty.status, 409);
+  seed(function (t) { t.ledger_checkpoints = []; });
+  const ok = await call(checkpoint, { action: 'create' });
+  assert.equal(ok.status, 200);
+  const payload = JSON.parse(ok.body.payload);
+  assert.equal(payload.entry_count, 1); assert.equal(payload.head_hash, 'h0'); assert.equal(payload.user_id, 'user-1');
+  const pub = crypto.createPublicKey({ key: Buffer.from(ok.body.publicKey, 'base64'), format: 'der', type: 'spki' });
+  assert.equal(crypto.verify(null, Buffer.from(ok.body.payload), pub, Buffer.from(ok.body.signature, 'base64')), true, 'signature verifies with the published public key');
+  assert.equal(crypto.verify(null, Buffer.from(ok.body.payload.replace('"h0"', '"hX"')), pub, Buffer.from(ok.body.signature, 'base64')), false, 'a changed head no longer verifies');
+  assert.equal(fake.tables.ledger_checkpoints.length, 1);
+  const pubOnly = await call(checkpoint, { action: 'public' });
+  assert.equal(pubOnly.body.publicKey, ok.body.publicKey);
+  assert.equal(JSON.stringify(pubOnly.body).includes('PRIVATE'), false);
+  delete process.env.HOS_SIGNING_KEY;
+});
+
+test('v9.8: company-system connector sends only to operator-configured destinations, only under a matching approval, signed, once', async function () {
+  const crypto = require('crypto');
+  const connector = connectorFn;
+  const SECRET = 'a-long-shared-secret-123456';
+  process.env.HOS_CONNECTORS = JSON.stringify({ crm: { label: 'Company CRM', url: 'https://hooks.example-corp.com/hos', secret: SECRET } });
+  let posts = [];
+  let reply = { status: 200, body: Buffer.from('{"ok":true}') };
+  connector.__deps = { lookup: async function () { return [{ address: '93.184.216.34', family: 4 }]; }, post: async function (u, ip, fam, headers, body) { posts.push({ url: u.toString(), ip: ip, headers: headers, body: body }); return reply; } };
+  const WORDING = 'Approved sending to a company system: Company CRM';
+  const seedC = function (perm) { seed(function (t) { t.permission_ledger[0].permission = perm; t.connector_dispatches = []; }); };
+  const body = { connector: 'crm', message: 'Raise purchase order 42', approvalId: APPR, intentionId: INT };
+
+  seedC(WORDING);
+  const list = await call(connector.handler, { action: 'list' });
+  assert.deepEqual(list.body.connectors, [{ id: 'crm', label: 'Company CRM' }]);
+  assert.equal(JSON.stringify(list.body).includes(SECRET), false, 'the secret never leaves the server');
+  assert.equal(JSON.stringify(list.body).includes('example-corp'), false, 'the address is not revealed either');
+
+  assert.equal((await call(connector.handler, Object.assign({}, body, { connector: 'https://evil.example' }))).body.error, 'unknown_connector', 'cannot type an address');
+  assert.equal((await call(connector.handler, body, 'anon')).status, 403);
+
+  seedC('Approved sharing a read-only link to this case'); // wrong scope
+  assert.equal((await call(connector.handler, body)).body.error, 'approval_required');
+  seedC('Granted'); // plain email-style wording must not work either
+  assert.equal((await call(connector.handler, body)).body.error, 'approval_required');
+  assert.equal(posts.length, 0, 'nothing was sent without a matching approval');
+
+  seedC(WORDING);
+  const ok = await call(connector.handler, body);
+  assert.equal(ok.status, 200); assert.equal(ok.body.sent, true);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].ip, '93.184.216.34');
+  const p = posts[0], ts = p.headers['X-HOS-Timestamp'];
+  assert.equal(p.headers['X-HOS-Signature'], 'sha256=' + crypto.createHmac('sha256', SECRET).update(ts + '.' + p.body).digest('hex'), 'receiver can verify the signature');
+  const sent = JSON.parse(p.body); assert.equal(sent.message, 'Raise purchase order 42'); assert.equal(sent.approved_by, 'me@x.com');
+  assert.ok(fake.tables.permission_ledger.some(function (r) { return /Executed under approval: message sent to company system/.test(r.permission); }), 'the send is in the ledger');
+  assert.equal((await call(connector.handler, body)).body.error, 'approval_used', 'one approval, one send');
+  assert.equal(posts.length, 1);
+
+  seedC(WORDING); reply = { status: 500, body: Buffer.from('no') };
+  const bad = await call(connector.handler, body);
+  assert.equal(bad.status, 502); assert.equal(fake.tables.connector_dispatches.length, 0, 'a failed send leaves the approval usable');
+  reply = { status: 200, body: Buffer.from('ok') };
+  assert.equal((await call(connector.handler, body)).status, 200, 'retry with the same approval works');
+
+  connector.__deps = { lookup: async function () { return [{ address: '10.0.0.5', family: 4 }]; }, post: async function () { throw new Error('must not be called'); } };
+  seedC(WORDING);
+  const priv = await call(connector.handler, body);
+  assert.equal(priv.status, 502); assert.match(priv.body.message, /private/i);
+  delete process.env.HOS_CONNECTORS; connector.__deps = undefined;
+});
+
+test('v9.8: two-person rule: a high-risk team case needs a second, different owner or approver before a real action runs', async function () {
+  const OTHER = 'user-2';
+  const base = function (text, members, extraLedger) {
+    seed(function (t) {
+      t.intentions[0].team_id = 'team-1'; t.intentions[0].intention = text;
+      t.team_members = members;
+      t.permission_ledger[0].permission = 'Approved the email to the supplier';
+      (extraLedger || []).forEach(function (r) { t.permission_ledger.push(r); });
+    });
+  };
+  const send = function () { return call(sendEmail, { to: 'a@b.co', subject: 's', text: 't', approvalId: APPR, intentionId: INT }); };
+  const two = [{ team_id: 'team-1', user_id: 'user-1', role: 'owner' }, { team_id: 'team-1', user_id: OTHER, role: 'approver' }];
+  const second = { id: '33333333-3333-4333-8333-333333333333', user_id: OTHER, intention_id: INT, action: 'granted', stage: 'Approval', permission: 'Approved the email to the supplier (second approver)', created_at: new Date().toISOString(), hash: 'h1', prev_hash: 'h0' };
+
+  base('Send the payment report to my investors', two);
+  const a = await send(); assert.equal(a.status, 403); assert.equal(a.body.error, 'second_approver_required');
+  base('Send the payment report to my investors', two, [second]);
+  assert.notEqual((await send()).body.error, 'second_approver_required', 'a second approver unlocks it');
+  base('Send the payment report to my investors', two, [Object.assign({}, second, { created_at: new Date(Date.now() - 31 * 60000).toISOString() })]);
+  assert.equal((await send()).body.error, 'second_approver_required', 'a stale second approval does not count');
+  base('Send the payment report to my investors', two, [Object.assign({}, second, { user_id: 'user-1' })]);
+  assert.equal((await send()).body.error, 'second_approver_required', 'the same person cannot approve twice');
+  base('Send the payment report to my investors', two, [Object.assign({}, second, { user_id: 'user-9' })]);
+  assert.equal((await send()).body.error, 'second_approver_required', 'someone outside the team cannot be the second approver');
+  base('Send the payment report to my investors', two, [second, { id: '44444444-4444-4444-8444-444444444444', user_id: OTHER, intention_id: INT, action: 'revoked', stage: 'Approval', permission: 'Revoked [approval:' + second.id + ']', created_at: new Date().toISOString(), hash: 'h2', prev_hash: 'h1' }]);
+  assert.equal((await send()).body.error, 'second_approver_required', 'a revoked second approval does not count');
+  base('Send the payment report to my investors', [{ team_id: 'team-1', user_id: 'user-1', role: 'owner' }, { team_id: 'team-1', user_id: OTHER, role: 'member' }]);
+  assert.notEqual((await send()).body.error, 'second_approver_required', 'with only one approver on the team, one is enough');
+  base('Share a short note about lunch', two);
+  assert.notEqual((await send()).body.error, 'second_approver_required', 'low-risk wording needs only one approval');
+  seed(); assert.notEqual((await send()).body.error, 'second_approver_required', 'a personal (non-team) case is unaffected');
+  const { classifyRisk } = require(F + '/_risk');
+  assert.equal(classifyRisk('Wire payment to supplier'), 'high'); assert.equal(classifyRisk('Plan my week'), 'low'); assert.equal(classifyRisk('x'.repeat(130)), 'medium');
+});
+
+
+// ---- v10: specialist models ----
+test('v10: vision says "not switched on" without a vision model, and never uses a general model as a stand-in', async function () {
+  delete process.env.HOS_MODEL_VISION;
+  const specialist = require(F + '/specialist').handler;
+  const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]).toString('base64');
+  const r = await call(specialist, { kind: 'vision', image: png });
+  assert.equal(r.status, 503); assert.equal(r.body.error, 'not_switched_on');
+});
+test('v10: vision rejects non-images, wrong header bytes and oversize data before any model is called', async function () {
+  process.env.HOS_MODEL_VISION = 'some/vision-model';
+  let called = 0; global.fetch = async function () { called++; return { ok: false, status: 500, text: async function () { return ''; } }; };
+  const specialist = require(F + '/specialist').handler;
+  for (const bad of ['data:text/html;base64,PGI+', 'data:image/png;base64,' + Buffer.from('not a png at all......').toString('base64'), 'http://x/y.png', 'data:image/jpeg;base64,' + 'A'.repeat(2900000)]) {
+    const r = await call(specialist, { kind: 'vision', image: bad }); assert.equal(r.status, 400, bad.slice(0, 30));
+  }
+  assert.equal(called, 0); delete process.env.HOS_MODEL_VISION;
+});
+test('v10: vision sends the image to ONLY the vision model, returns an unverified reading with route and cost', async function () {
+  process.env.HOS_MODEL_VISION = 'some/vision-model'; process.env.HOS_PRICES = JSON.stringify({ 'specialist-vision': { in: 1, out: 2 } });
+  let sent;
+  global.fetch = async function (u, o) { sent = JSON.parse(o.body); return { ok: true, status: 200, json: async function () { return { choices: [{ message: { content: JSON.stringify({ summary: 'A receipt.', textFound: ['Total 4,500'], fields: [{ label: 'Total', value: '4,500' }], cautions: ['Date is blurry'] }) } }], usage: { prompt_tokens: 1000, completion_tokens: 100 } }; } }; };
+  const specialist = require(F + '/specialist').handler;
+  const png = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40)]).toString('base64');
+  const r = await call(specialist, { kind: 'vision', image: png, question: 'What is the total?' });
+  assert.equal(r.status, 200);
+  assert.equal(sent.model, 'some/vision-model');
+  assert.ok(Array.isArray(sent.messages[1].content) && sent.messages[1].content.some(function (c) { return c.type === 'image_url'; }));
+  assert.equal(r.body.verified, false); assert.match(r.body.note, /not verified/);
+  assert.equal(r.body.route.model.specialist, 'vision');
+  assert.equal(r.body.route.cost.usd, 0.0012);
+  assert.deepEqual(r.body.fields, [{ label: 'Total', value: '4,500' }]);
+  delete process.env.HOS_MODEL_VISION; delete process.env.HOS_PRICES;
+});
+test('v10: general tasks never use a specialist model', async function () {
+  process.env.HOS_MODEL_VISION = 'some/vision-model'; process.env.HOS_MODEL_CODE = 'some/code-model';
+  const router = require('../netlify/functions/_models');
+  ['understand', 'recommend', 'consequence', 'research'].forEach(function (t) { assert.ok(router.plan(t, null).candidates.every(function (c) { return !c.cap; }), t); });
+  assert.deepEqual(router.plan('code', null).candidates.map(function (c) { return c.id; }).slice(0, 1), ['specialist-code']);
+  delete process.env.HOS_MODEL_VISION; delete process.env.HOS_MODEL_CODE;
+});
+test('v10: code review falls back to a general deep model and says so; issues are normalised', async function () {
+  delete process.env.HOS_MODEL_CODE;
+  global.fetch = async function () { return { ok: true, status: 200, json: async function () { return { choices: [{ message: { content: JSON.stringify({ summary: 'Sums a list.', issues: [{ severity: 'bogus', what: 'Off by one', fix: 'Use <=' }], questions: ['Is the list sorted?'] }) } }] }; } }; };
+  const specialist = require(F + '/specialist').handler;
+  const r = await call(specialist, { kind: 'code', text: 'for (i=0;i<n;i++) total += a[i]' });
+  assert.equal(r.status, 200); assert.equal(r.body.usedSpecialist, false); assert.equal(r.body.issues[0].severity, 'medium');
+  assert.match(r.body.note, /not a security audit/);
+  const short = await call(specialist, { kind: 'code', text: 'x' }); assert.equal(short.status, 400);
 });

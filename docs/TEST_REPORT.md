@@ -5,7 +5,7 @@ database, a real Postgres engine (PGlite) for the security rules, scripted model
 fake of Supabase. **None of this ran against the live site, the real Groq models, real Supabase or real Resend.**
 That live run is `docs/LIVE_VERIFICATION.md` and has not been done. "Pass" below means "behaves correctly against the stand-in".
 
-Totals at this build: backend 79, local function runner 43, hostile-input fuzz 4,003 checks over 23 functions, database 110,
+Totals at this build (9.8): backend 86 (includes 6 output-evaluation checks), browser v98 35 checks (hub, Proof Mode, Privacy Center, decision fields), plus the earlier suites. Earlier totals: backend 79, local function runner 43, hostile-input fuzz 4,003 checks over 23 functions, database 110,
 security gates 16, browser: main flow 73, failure stage 1 49, failure stages 2 to 8 34, presentation mode 10, script injection 2,
 case files 12, team 8, evidence pack, button sweep 70 clicks with 0 errors, accessibility scan clean, 18 page loads with 0 problems. Failures: 0.
 

@@ -5,12 +5,12 @@ import http from 'http'; import fs from 'fs'; import path from 'path'; import { 
 import { fileURLToPath } from 'url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'public');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.png': 'image/png', '.webmanifest': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain' };
-export function serve() {
+export function serve(extraHeaders) {
   const srv = http.createServer((q, r) => {
     let p = decodeURIComponent(q.url.split('?')[0].split('#')[0]); if (p === '/') p = '/index.html';
     const f = path.join(ROOT, p);
     if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { r.writeHead(404); return r.end('nf'); }
-    r.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
+    r.writeHead(200, Object.assign({ 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' }, extraHeaders || {})); fs.createReadStream(f).pipe(r);
   });
   return new Promise(res => srv.listen(0, '127.0.0.1', () => res({ srv, base: 'http://127.0.0.1:' + srv.address().port })));
 }
@@ -31,7 +31,7 @@ window.supabase={createClient:()=>{
   return o;};
  return {auth:{onAuthStateChange:(cb)=>{window.__cb=cb;},getSession:()=>Promise.resolve({data:{session:window.__sess||null}}),
   signInAnonymously:()=>{if(!window.__net)return Promise.reject(new Error('Failed to fetch'));window.__sess=sess;return Promise.resolve({data:{session:sess},error:null});},
-  signInWithOtp:()=>Promise.resolve({}),updateUser:()=>Promise.resolve({data:{},error:null}),refreshSession:()=>Promise.resolve({data:{session:null}}),signOut:()=>Promise.resolve({})},
+  signInWithOtp:()=>Promise.resolve({}),updateUser:()=>Promise.resolve({data:{},error:null}),refreshSession:()=>Promise.resolve({data:{session:null}}),signOut:()=>Promise.resolve({}),mfa:{listFactors:()=>Promise.resolve({data:{totp:(window.__mfa=window.__mfa||[]).slice()},error:null}),enroll:()=>{const f={id:'f'+((window.__mfa=window.__mfa||[]).length+1),status:'unverified'};window.__mfa.push(f);return Promise.resolve({data:{id:f.id,totp:{qr_code:'data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2210%22 height=%2210%22/>',secret:'JBSWY3DPEHPK3PXP'}},error:null});},challenge:()=>Promise.resolve({data:{id:'c1'},error:null}),verify:(a)=>{if(a.code!=='123456')return Promise.resolve({data:null,error:{message:'bad'}});window.__mfa.forEach(f=>{if(f.id===a.factorId)f.status='verified';});return Promise.resolve({data:{},error:null});},unenroll:(a)=>{window.__mfa=(window.__mfa||[]).filter(f=>f.id!==a.factorId);return Promise.resolve({data:{},error:null});}}},
   from:mk,rpc:()=>Promise.resolve({data:0})};}};`;
 export const ROUTE = { task: 'recommend', need: 'deep', why: 'Weighing options needs the strongest model.', model: { id: 'gpt-oss-120b', label: 'GPT OSS 120B', tier: 'deep', where: 'cloud' }, fallbackUsed: false, attempts: [], ms: 1800 };
 // PW_BROWSER=chromium|firefox|webkit picks the engine (the CI matrix uses all three).

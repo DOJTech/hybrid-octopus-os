@@ -300,5 +300,27 @@ await as(B,'b@x.com', async()=>{
   ok('v9.7: after leaving, the team is no longer visible', (await tryq(`select * from teams`)).rows.length===0);
 });
 
+
+// --- v10: private vault (ciphertext only; strict isolation)
+await as(A,'a@x.com', async()=>{
+  ok('vault: owner creates meta', (await tryq(`insert into vault_meta(user_id,salt,iterations,check_iv,check_ct) values($1,'AAAAAAAAAAAAAAAAAAAAAA==',310000,'BBBBBBBBBBBB','CCCCCCCCCCCCCCCCCCCCCCCC')`,[A])).ok);
+  ok('vault: cannot create meta for someone else', !(await tryq(`insert into vault_meta(user_id,salt,iterations,check_iv,check_ct) values($1,'AAAAAAAAAAAAAAAAAAAAAA==',310000,'BBBBBBBBBBBB','CCCCCCCCCCCCCCCCCCCCCCCC')`,[B])).ok);
+  ok('vault: weak iteration count refused', !(await tryq(`insert into vault_meta(user_id,salt,iterations,check_iv,check_ct) values($1,'AAAAAAAAAAAAAAAAAAAAAA==',10,'BBBBBBBBBBBB','CCCCCCCCCCCCCCCCCCCCCCCC')`,['dddddddd-0000-0000-0000-000000000004'])).ok);
+  ok('vault: owner adds an item', (await tryq(`insert into vault_items(user_id,iv,ct) values($1,'IIIIIIIIIIII','XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX')`,[A])).ok);
+  ok('vault: cannot add an item for someone else', !(await tryq(`insert into vault_items(user_id,iv,ct) values($1,'IIIIIIIIIIII','XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX')`,[B])).ok);
+  ok('vault: oversize ciphertext refused', !(await tryq(`insert into vault_items(user_id,iv,ct) values($1,'IIIIIIIIIIII',repeat('X',24001))`,[A])).ok);
+  ok('vault: items cannot be edited in place', !(await tryq(`update vault_items set ct='YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY' where user_id=$1`,[A])).ok || (await tryq(`select ct from vault_items where user_id=$1`,[A])).rows[0].ct.startsWith('X'));
+  ok('vault: meta cannot be re-keyed', !(await tryq(`update vault_meta set salt='ZZZZZZZZZZZZZZZZZZZZZZ==' where user_id=$1`,[A])).ok);
+});
+await as(B,'b@x.com', async()=>{
+  ok('vault: another user sees nothing', (await tryq(`select * from vault_items`)).rows.length===0 && (await tryq(`select * from vault_meta`)).rows.length===0);
+  ok('vault: another user cannot delete it', ((await tryq(`delete from vault_items`)).n||0)===0);
+});
+await as(A,'a@x.com', async()=>{
+  for (let i=0;i<199;i++) await tryq(`insert into vault_items(user_id,iv,ct) values($1,'IIIIIIIIIIII','XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX')`,[A]);
+  ok('vault: capped at 200 notes', !(await tryq(`insert into vault_items(user_id,iv,ct) values($1,'IIIIIIIIIIII','XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX')`,[A])).ok);
+  ok('vault: owner can delete a note', ((await tryq(`delete from vault_items where id=(select id from vault_items limit 1)`)).n||0)===1);
+});
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

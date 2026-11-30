@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { api, callModelJson, cleanText, fence, boundedJson, json, ApiError, log, languageInstruction } = require('./_common');
+const { assertStrongAuth, api, callModelJson, cleanText, fence, boundedJson, json, ApiError, log, languageInstruction } = require('./_common');
 const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 const { verifyApproval } = require('./_permissions');
 const { recordEvent } = require('./_events');
@@ -24,6 +24,7 @@ async function loadEvent(sb, uid, eventId) {
 }
 
 exports.handler = api(async function (ctx) {
+  assertStrongAuth(ctx);
   const sb = ctx.supabase, uid = ctx.user.id, b = ctx.body, act = b.action;
 
   if (act === 'scenarios') {

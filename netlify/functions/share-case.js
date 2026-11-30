@@ -1,5 +1,5 @@
 const crypto = require('crypto');
-const { api, json, ApiError, log, cleanText } = require('./_common');
+const { assertStrongAuth, api, json, ApiError, log, cleanText } = require('./_common');
 const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 const { verifyApproval } = require('./_permissions');
 const { recordEvent } = require('./_events');
@@ -56,6 +56,7 @@ function buildSnapshot(row) {
 
 exports.handler = api(async function (ctx) {
   const sb = ctx.supabase, uid = ctx.user.id, action = ctx.body.action;
+  if (action !== 'revoke') assertStrongAuth(ctx); // withdrawing a link never needs the second factor
   if (ctx.user.is_anonymous || !ctx.user.email) {
     throw new ApiError(403, 'verify_email_required', 'To publish a link, add and confirm your email under My data first, so what is shared is attributable to you.');
   }

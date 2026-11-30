@@ -1,0 +1,34 @@
+import { serve, launch, newPage, reporter } from './harness.mjs';
+const R = reporter();
+const { srv, base } = await serve(); const browser = await launch();
+for (const [w, h, n] of [[390, 844, 'phone'], [1280, 800, 'desktop']]) {
+  const { page, errs } = await newPage(browser, base, {}, { width: w, height: h, verified: true });
+  await page.goto(base + '/'); await page.waitForSelector('#bootGate', { state: 'hidden', timeout: 8000 }).catch(() => {});
+  await page.evaluate(() => { window.currentUser = { id: 'u-1', email: 'me@x.com', is_anonymous: false }; });
+  await page.click('summary.icon-btn, nav details summary', { timeout: 3000 }).catch(() => {});
+  await page.click('#vaultMenuBtn', { force: true }); await page.waitForSelector('#vCreate');
+  await page.fill('#vpA', 'short'); await page.fill('#vpB', 'short'); await page.click('#vCreate');
+  R.ok(n + ' V1 a short passphrase is refused', (await page.textContent('#vaultMsg')).includes('at least 12') && (await page.evaluate(() => (window.__db.vault_meta || []).length)) === 0);
+  await page.fill('#vpA', 'correct horse battery'); await page.fill('#vpB', 'correct horse batterX'); await page.click('#vCreate');
+  R.ok(n + ' V2 mismatched passphrases save nothing', (await page.evaluate(() => (window.__db.vault_meta || []).length)) === 0);
+  await page.fill('#vpB', 'correct horse battery'); await page.click('#vCreate'); await page.waitForSelector('#vAdd');
+  R.ok(n + ' V3 vault is created and unlocked; stored meta has salt and a check value but no passphrase', await page.evaluate(() => { const m = window.__db.vault_meta[0]; return m.iterations === 310000 && m.salt.length >= 16 && !JSON.stringify(m).includes('correct horse'); }));
+  await page.fill('#vTitle', 'Bank PIN hint'); await page.fill('#vText', 'The secret is in the blue notebook'); await page.click('#vAdd'); await page.waitForSelector('.vault-list');
+  const stored = await page.evaluate(() => JSON.stringify(window.__db.vault_items));
+  R.ok(n + ' V4 the saved row holds only ciphertext: neither the title nor the text appears', !stored.includes('Bank PIN') && !stored.includes('blue notebook') && stored.includes('"ct"'));
+  R.ok(n + ' V5 the note reads back correctly while unlocked', (await page.textContent('.vault-list')).includes('blue notebook'));
+  await page.click('#vLock'); await page.waitForSelector('#vUnlock');
+  R.ok(n + ' V6 locking removes the notes from the page', !(await page.textContent('#vaultBody')).includes('blue notebook'));
+  await page.fill('#vpA', 'not the passphrase'); await page.click('#vUnlock'); await page.waitForFunction(() => document.getElementById('vaultBody').textContent.includes('did not open'), null, { timeout: 15000 });
+  R.ok(n + ' V7 a wrong passphrase does not open it', (await page.textContent('#vaultBody')).includes('did not open') && !(await page.textContent('#vaultBody')).includes('blue notebook'));
+  await page.fill('#vpA', 'correct horse battery'); await page.click('#vUnlock'); await page.waitForSelector('.vault-list');
+  R.ok(n + ' V8 the right passphrase opens it again', (await page.textContent('.vault-list')).includes('blue notebook'));
+  await page.evaluate(() => { const r = window.__db.vault_items[0]; r.ct = r.ct.slice(0, -4) + 'AAAA'; });
+  await page.click('#vLock'); await page.waitForSelector('#vUnlock'); await page.fill('#vpA', 'correct horse battery'); await page.click('#vUnlock'); await page.waitForSelector('.vault-list');
+  R.ok(n + ' V9 a tampered note is detected and never shown as real text', (await page.textContent('.vault-list')).includes('could not be opened'));
+  await page.click('.vault-del'); await page.waitForTimeout(300);
+  R.ok(n + ' V10 delete removes the row', (await page.evaluate(() => window.__db.vault_items.length)) === 0);
+  R.ok(n + ' V11 no horizontal overflow, no page errors', (await page.evaluate(() => { const m = document.querySelector('#vaultModal .modal'); return m.scrollWidth <= m.clientWidth + 1; })) && errs.length === 0);
+  await page.close();
+}
+await browser.close(); srv.close(); process.exit(R.done() ? 1 : 0);

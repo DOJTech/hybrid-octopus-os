@@ -1,4 +1,4 @@
-# Feature status and known limitations (build 9.7)
+# Feature status and known limitations (build 10.0)
 
 | Feature | Status | Detail |
 |---|---|---|
@@ -8,6 +8,13 @@
 | Trust Kernel permissions | Fully working | Server-enforced, scoped, expiring, single-use, revocable, history |
 | Ledger, record verification, evidence pack | Fully working | Hash-chained, verifiable in the browser and offline. **Not** cryptographically signed |
 | Evidence intelligence | Fully working | Eight groups; quotes verified by code on pages you supply |
+| Private vault (end-to-end encrypted notes) | Fully working (tested on stand-ins) | Encrypted in the browser with a passphrase key; the database holds ciphertext only. Lost passphrase cannot be recovered. Offline guessing is possible for someone who copies the database, so a long passphrase matters |
+| Specialist tools (image reading, code review) | Built, switched on by the operator | Needs HOS_MODEL_VISION (and optionally HOS_MODEL_CODE). Never run against a real vision model yet. Answers are marked not verified |
+| Two-factor sign-in, two-person rule, signed checkpoints, company-system messages, portable memory, cost per answer | Built (see SETUP_ENVIRONMENT.md for what each needs) | Tested on stand-ins. Signing needs HOS_SIGNING_KEY, messages need HOS_CONNECTORS, cost needs HOS_PRICES |
+| Investor Proof Mode | Fully working | 19 items under three labels: working, demonstration, future. Each has a check-it line |
+| Privacy and Security Center | Fully working | Seven controls, reads your own account, states limits. Encryption at rest is the provider's; end-to-end encryption and two-factor are not built |
+| Output evaluation | Fully working | Completeness score and token counts per answer, computed by code. Does not prove truth. Money cost not estimated |
+| Octopus hub and stage transitions | Fully working | Lit by real stage progress; reduced-motion respected |
 | Consequence preview and option comparison | Fully working | Labelled as AI forecasts; nothing promised |
 | Memory engine (scope, correction, history, conflicts, search, disable, export) | Fully working | Dedicated demonstration included. Same account only |
 | Expense intelligence demonstration | Fully working on fictional data | Totals computed by code; AI reasons that cite non-existent findings are dropped |

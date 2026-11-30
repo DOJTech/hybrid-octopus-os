@@ -1,4 +1,4 @@
-const { api, cleanText, json, ApiError } = require('./_common');
+const { assertStrongAuth, api, cleanText, json, ApiError } = require('./_common');
 const { authorizeIntention, appendLedger, ACTIONS } = require('./_ledger');
 
 // Every permission event is chained to the one before it for this user:
@@ -13,6 +13,7 @@ exports.handler = api(async function (ctx) {
   const stage = cleanText(ctx.body.stage, 60);
   const permission = cleanText(ctx.body.permission, 500);
   if (!stage) throw new ApiError(400, 'bad_stage', 'Missing stage.');
+  if (action === 'granted') assertStrongAuth(ctx);
 
   // Light flood guard: at most 40 ledger writes per user per minute.
   const since = new Date(Date.now() - 60000).toISOString();

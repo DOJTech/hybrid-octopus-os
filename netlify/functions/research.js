@@ -1,4 +1,4 @@
-const { api, callModelJson, cleanText, fence, json, ApiError, log, languageInstruction } = require('./_common');
+const { assertStrongAuth, api, callModelJson, cleanText, fence, json, ApiError, log, languageInstruction } = require('./_common');
 const { authorizeIntention, appendLedger, UUID_RE } = require('./_ledger');
 const { verifyApproval } = require('./_permissions');
 const { recordEvent } = require('./_events');
@@ -19,6 +19,7 @@ function norm(s) { return String(s || '').toLowerCase().replace(/[‘’]/g, "'"
 function arr(a, n, m) { return Array.isArray(a) ? a.slice(0, n).map(function (x) { return cleanText(String(x), m); }).filter(Boolean) : []; }
 
 exports.handler = api(async function (ctx) {
+  assertStrongAuth(ctx);
   const sb = ctx.supabase, uid = ctx.user.id;
   const intentionId = ctx.body.intentionId, approvalId = ctx.body.approvalId;
   const question = cleanText(ctx.body.question, 400);
@@ -64,7 +65,9 @@ exports.handler = api(async function (ctx) {
     'Respond with ONLY a JSON object: {"summary": two sentences answering the question using only the sources,' +
     ' "findings": array of up to 6 {"claim": short statement, "source": the SOURCE number, "quote": an EXACT contiguous sentence or phrase copied from that source (10 to 200 characters)},' +
     ' "recommendations": array of up to 4 short strings, "risks": array of up to 4 short strings,' +
-    ' "unknowns": array of up to 4 short strings about what these sources do not establish}.' +
+    ' "unknowns": array of up to 4 short strings about what these sources do not establish,' +
+    ' "assumptions": array of up to 4 short strings, each an assumption you had to make that the sources do not state,' +
+    ' "contradictions": array of up to 4 short strings, each describing two places where the sources disagree with each other or with the question (empty array if none)}.' +
     ' Never invent a quote. If the sources do not answer something, say so under unknowns.';
   let routed;
   try { routed = await callModelJson(prompt, 1400, 'research'); }
@@ -85,6 +88,7 @@ exports.handler = api(async function (ctx) {
     sources: settled.map(function (x) { return x.ok ? { url: x.r.finalUrl, host: x.r.host, bytes: x.r.bytes, sha256: x.r.sha256, status: 'read' } : { url: x.url, status: 'refused', reason: x.message }; }),
     findings: findings, unverified: unverified,
     recommendations: arr(m.recommendations, 4, 240), risks: arr(m.risks, 4, 240), unknowns: arr(m.unknowns, 4, 240),
+    assumptions: arr(m.assumptions, 4, 240), contradictions: arr(m.contradictions, 4, 240),
     verification: { quotesChecked: findings.length + unverified.length, quotesFoundInSource: findings.length, method: 'exact text match performed by server code' },
     route: routed.route,
   };

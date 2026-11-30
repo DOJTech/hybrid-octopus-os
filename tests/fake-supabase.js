@@ -14,7 +14,7 @@ function makeFake(seed) {
       const match = function (r) { return st.filters.every(function (f) { return f(r); }); };
       if (st.op === 'insert') {
         if (Array.isArray(st.rows)) { st.rows.forEach(function (r) { tables[name].push(Object.assign({ id: 'a-' + (idc++) }, r)); }); return { data: null, error: null }; }
-        const uniqs = name === 'email_dispatches' ? ['approval_id'] : name === 'case_shares' ? ['approval_id', 'token_hash'] : name === 'tool_runs' ? ['approval_id'] : name === 'sandbox_controls' ? ['approval_id'] : [];
+        const uniqs = name === 'email_dispatches' ? ['approval_id'] : name === 'case_shares' ? ['approval_id', 'token_hash'] : name === 'tool_runs' ? ['approval_id'] : (name === 'sandbox_controls' || name === 'connector_dispatches') ? ['approval_id'] : [];
         for (let u = 0; u < uniqs.length; u++) { if (tables[name].some(function (r) { return r[uniqs[u]] === st.rows[uniqs[u]]; })) return { data: null, error: { code: '23505', message: 'duplicate' } }; }
         const row = Object.assign({ id: '00000000-0000-4000-8000-' + String(idc++).padStart(12, '0') }, st.rows);
         tables[name].push(row);
@@ -82,7 +82,7 @@ function makeFake(seed) {
       }
       return Promise.resolve({ data: null, error: { code: 'PGRST202' } });
     },
-    auth: { admin: { deleteUser: function (id) { client.deleted = id; return Promise.resolve({ error: null }); } }, getUser: function (token) { const users = { good: { id: 'user-1', email: 'me@x.com' }, anon: { id: 'anon-1', email: '', is_anonymous: true } }; return Promise.resolve(users[token] ? { data: { user: users[token] }, error: null } : { data: null, error: { message: 'bad' } }); } },
+    auth: { admin: { deleteUser: function (id) { client.deleted = id; return Promise.resolve({ error: null }); } }, getUser: function (token) { const users = { good: { id: 'user-1', email: 'me@x.com' }, anon: { id: 'anon-1', email: '', is_anonymous: true } }; if (/^mfa/.test(token)) users[token] = { id: 'user-1', email: 'me@x.com', factors: [{ id: 'f1', factor_type: 'totp', status: 'verified' }] }; return Promise.resolve(users[token] ? { data: { user: users[token] }, error: null } : { data: null, error: { message: 'bad' } }); } },
   };
   return { client: client, tables: tables, failures: failures };
 }

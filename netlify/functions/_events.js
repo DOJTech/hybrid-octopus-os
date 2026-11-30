@@ -5,7 +5,7 @@
 // the page. Recording is best effort: a failure here never blocks the work.
 const { log } = require('./_common');
 
-const KINDS = ['understand', 'recommend', 'execute', 'outcome', 'research', 'permission', 'email', 'share', 'memory_check', 'secops'];
+const KINDS = ['understand', 'recommend', 'execute', 'outcome', 'research', 'permission', 'email', 'share', 'memory_check', 'secops', 'connector'];
 
 async function recordEvent(sb, userId, intentionId, kind, ok, detail) {
   try {

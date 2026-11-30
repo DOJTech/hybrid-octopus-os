@@ -137,4 +137,32 @@ async function safeFetch(rawUrl, deps) {
   throw new FetchRefused('too_many_redirects', 'The page redirected too many times.');
 }
 
-module.exports = { safeFetch, validateUrl, isPrivateIp, htmlToText, FetchRefused, MAX_BYTES };
+// One signed JSON POST to a destination the operator configured. Same protections as the reader
+// (https only, standard port, no IP literals, no private addresses, connection pinned to the address
+// that passed the check), plus: redirects are never followed and the reply is read only up to 4 KB.
+function defaultPost(u, ip, family, headers, body) {
+  return new Promise(function (resolve, reject) {
+    const req = https.request({
+      host: u.hostname, servername: u.hostname, port: 443, path: u.pathname + u.search, method: 'POST', timeout: 8000,
+      headers: Object.assign({}, headers, { 'Content-Length': Buffer.byteLength(body) }),
+      lookup: function (h, o, cb) { cb(null, ip, family); },
+    }, function (res) {
+      const chunks = []; let n = 0;
+      res.on('data', function (c) { n += c.length; if (n <= 4096) chunks.push(c); });
+      res.on('end', function () { resolve({ status: res.statusCode, body: Buffer.concat(chunks) }); });
+      res.on('error', reject);
+    });
+    req.on('timeout', function () { req.destroy(new FetchRefused('timeout', 'The system took too long to answer.')); });
+    req.on('error', function (e) { reject(e instanceof FetchRefused ? e : new FetchRefused('unreachable', 'The system could not be reached.')); });
+    req.end(body);
+  });
+}
+async function safePost(rawUrl, headers, body, deps) {
+  const lookup = (deps && deps.lookup) || defaultLookup;
+  const post = (deps && deps.post) || defaultPost;
+  const u = validateUrl(rawUrl);
+  const addr = await resolveSafe(u.hostname, lookup);
+  return post(u, addr.address, addr.family, headers, body);
+}
+
+module.exports = { safePost, safeFetch, validateUrl, isPrivateIp, htmlToText, FetchRefused, MAX_BYTES };

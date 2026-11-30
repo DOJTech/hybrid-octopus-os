@@ -41,11 +41,13 @@ exports.handler = api(async function (ctx) {
     '"evidence": array of 2 to 4 short strings, be honest if evidence is thin or nonexistent at this stage,\n' +
     '"risks": array of 2 to 3 short strings, what could go wrong,\n' +
     '"alternatives": array of 2 to 3 short strings, other options considered and why this one is favored,\n' +
+    '"missingInfo": array of 1 to 3 short strings, facts that are still missing and would change this recommendation,\n' +
+    '"verifyBefore": array of 1 to 3 short strings, concrete things the person should check or confirm before deciding,\n' +
     '"usedContext": array of the reference codes (such as "G1" or "M2") of the saved items above that genuinely shaped this recommendation, an empty array if none did}';
 
   const routed = await callModelJson(prompt, 950, 'recommend');
   const parsed = routed.data;
-  ['reasoning', 'evidence', 'risks', 'alternatives'].forEach(function (k) {
+  ['reasoning', 'evidence', 'risks', 'alternatives', 'missingInfo', 'verifyBefore'].forEach(function (k) {
     parsed[k] = (Array.isArray(parsed[k]) ? parsed[k] : []).filter(function (x) { return typeof x === 'string' && x.trim(); }).map(function (x) { return cleanText(x, 300); }).slice(0, 6);
   });
   parsed.headline = cleanText(parsed.headline, 300);

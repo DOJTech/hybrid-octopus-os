@@ -19,7 +19,7 @@ const caps = require(F + '/capabilities').handler;
 const INT = '11111111-1111-4111-8111-111111111111';
 const APPR = '22222222-2222-4222-8222-222222222222';
 const SHARE_WORDS = 'Approved sharing a read-only link to this case for 7 days';
-const post = function (h, body, token) { return h({ httpMethod: 'POST', headers: { authorization: 'Bearer ' + (token || 'good'), origin: 'https://site.test' }, body: JSON.stringify(body) }).then(function (r) { return { status: r.statusCode, body: JSON.parse(r.body), headers: r.headers }; }); };
+const post = function (h, body, token) { return h({ httpMethod: 'POST', headers: { authorization: 'Bearer ' + (token || 'good'), origin: 'https://site.test', host: 'site.test' }, body: JSON.stringify(body) }).then(function (r) { return { status: r.statusCode, body: JSON.parse(r.body), headers: r.headers }; }); };
 const get = function (h, qs, token) { return h({ httpMethod: 'GET', headers: token ? { authorization: 'Bearer ' + token } : {}, queryStringParameters: qs || {} }).then(function (r) { return { status: r.statusCode, body: JSON.parse(r.body), headers: r.headers }; }); };
 function seed(over) {
   fake = makeFake({

@@ -61,6 +61,7 @@ exports.handler = api(async function (ctx) {
   parsed.available = used.map(function (u) { return { ref: u.ref, type: u.type, text: u.text, reason: u.reason }; });
   parsed.memoryConsidered = context.considered;
   parsed.route = routed.route;
+  parsed.riskLevel = require('./_risk').classifyRisk(intention);
   const iid = UUID_RE.test(String(ctx.body.intentionId || '')) ? ctx.body.intentionId : null;
   await recordEvent(ctx.supabase, ctx.user.id, iid, 'understand', true, {
     model: routed.route && routed.route.model && routed.route.model.id || '', fallback: !!(routed.route && routed.route.fallbackUsed),

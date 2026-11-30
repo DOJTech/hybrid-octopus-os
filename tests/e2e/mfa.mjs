@@ -1,0 +1,32 @@
+import { serve, launch, newPage, reporter } from './harness.mjs';
+const R = reporter();
+const { srv, base } = await serve(); const browser = await launch();
+let n = 0;
+const fns = { ledger: () => { n++; return n === 1 ? { __status: 403, error: 'second_factor_required', message: 'Enter the code from your authenticator app to continue.' } : { id: 'row-1', hash: 'h' }; } };
+const { page, errs, calls } = await newPage(browser, base, fns, { verified: true });
+await page.goto(base + '/'); await page.waitForTimeout(800);
+await page.evaluate(() => document.getElementById('accountBtn').click()); await page.waitForTimeout(500);
+R.ok('M1 shows two-factor is off and offers setup', (await page.textContent('#mfaStatus')).startsWith('Off') && await page.isVisible('#mfaStartBtn'));
+await page.click('#mfaStartBtn'); await page.waitForSelector('#mfaSetup:not([hidden])');
+R.ok('M2 setup shows a QR image and a typed-in key', (await page.locator('#mfaQr img').count()) === 1 && (await page.textContent('#mfaSecret')).length > 8);
+await page.fill('#mfaCode', '111111'); await page.click('#mfaConfirmBtn'); await page.waitForTimeout(300);
+R.ok('M3 a wrong code is refused with a helpful message', (await page.textContent('#mfaMsg')).includes('did not work') && (await page.textContent('#mfaStatus')).startsWith('Off'));
+await page.fill('#mfaCode', '123456'); await page.click('#mfaConfirmBtn'); await page.waitForTimeout(400);
+R.ok('M4 the right code turns it on', (await page.textContent('#mfaStatus')).startsWith('On') && await page.isVisible('#mfaOffBtn'));
+// a protected action asks for a code, then retries once
+const out = page.evaluate(() => callFn('ledger', { action: 'granted', stage: 'Approval', permission: 'x' }).then(r => 'ok:' + r.id, e => 'err:' + e.message));
+await page.waitForSelector('#mfaModal.open'); R.ok('M5 a protected action asks for the code', true);
+await page.fill('#mfaChallengeCode', '000000'); await page.click('#mfaChallengeBtn'); await page.waitForTimeout(300);
+R.ok('M6 a wrong code keeps the prompt open', await page.isVisible('#mfaModal.open') && (await page.textContent('#mfaChallengeMsg')).includes('did not work'));
+await page.fill('#mfaChallengeCode', '123456'); await page.click('#mfaChallengeBtn');
+R.ok('M7 the right code retries the action once and it succeeds', (await out) === 'ok:row-1' && calls.filter(c => c.name === 'ledger').length === 2);
+// cancelling does nothing and says so
+n = 0;
+const out2 = page.evaluate(() => callFn('ledger', { action: 'granted', stage: 'Approval', permission: 'x' }).then(r => 'ok', e => 'err:' + e.message));
+await page.waitForSelector('#mfaModal.open'); await page.click('#mfaChallengeCancel');
+R.ok('M8 cancelling stops the action and says nothing was done', (await out2).includes('Nothing was done') && calls.filter(c => c.name === 'ledger').length === 3);
+await page.evaluate(() => document.getElementById('mfaOffBtn').click()); await page.waitForSelector('#mfaModal.open');
+await page.fill('#mfaChallengeCode', '123456'); await page.click('#mfaChallengeBtn'); await page.waitForTimeout(500);
+R.ok('M9 turning it off needs a valid code first', (await page.textContent('#mfaStatus')).startsWith('Off'));
+R.ok('M10 no page errors ' + JSON.stringify(errs).slice(0,300), errs.filter(e => !/status of 403/.test(e)).length === 0);
+await browser.close(); srv.close(); process.exit(R.done() ? 1 : 0);

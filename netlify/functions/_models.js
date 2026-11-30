@@ -26,6 +26,11 @@ const REGISTRY = [
   { id: 'gpt-oss-20b', provider: 'groq', model: 'openai/gpt-oss-20b', tier: 'fast', label: 'GPT OSS 20B' },
   { id: 'llama-3.1-8b', provider: 'groq', model: 'llama-3.1-8b-instant', tier: 'fast', label: 'Llama 3.1 8B' },
   { id: 'self-hosted', provider: 'compat', model: '', tier: 'deep', label: 'Self hosted model' },
+  // Specialist models. They are used ONLY for their own kind of task and exist only when the operator names a model:
+  //   HOS_MODEL_VISION=<model id that accepts images>   HOS_MODEL_CODE=<model id for code>
+  // They run on Groq with GROQ_API_KEY, or on any OpenAI compatible server if HOS_SPECIAL_BASE_URL (+ HOS_SPECIAL_API_KEY) is set.
+  { id: 'specialist-vision', provider: 'special', model: '', tier: 'special', cap: 'vision', label: 'Vision model' },
+  { id: 'specialist-code', provider: 'special', model: '', tier: 'special', cap: 'code', label: 'Code model' },
 ];
 
 // What each stage needs, and the plain reason shown to the person.
@@ -38,8 +43,11 @@ const TASKS = {
   outcome:     { need: 'fast', why: 'Summarising what the run log actually shows is a short, factual job for a fast model.' },
   research:    { need: 'fast', why: 'Reading supplied pages and pulling out quoted evidence must finish inside the platform time limit, so a fast model is used and every quote is then checked by code.' },
   secops:      { need: 'fast', why: 'Triage of a security event has to answer quickly; the reply is limited to a fixed list of allowed actions that code validates.' },
+  expenses:    { need: 'deep', why: 'Suggesting possible reasons for computed spending changes needs strong reasoning; the numbers themselves are computed by code and the model only interprets them.' },
   memory_check:{ need: 'fast', why: 'Spotting outdated or contradictory notes is a short comparison job for a fast model.' },
   learn:       { need: 'fast', why: 'Proposing one lesson from an outcome is a short job for a fast model.' },
+  vision:      { need: 'special', cap: 'vision', why: 'Reading an image needs a model that accepts images. There is no stand-in: if no vision model is configured, the answer is "not switched on".' },
+  code:        { need: 'special', cap: 'code', general: true, why: 'Reviewing code or formulas goes to the configured code model; if none is set, the strongest general model reviews it and the route says so.' },
   default:     { need: 'deep', why: 'No special routing rule, so the strongest available model is used.' },
 };
 
@@ -47,6 +55,10 @@ function env(name) { return process.env[name] || ''; }
 
 function registry() {
   return REGISTRY.map(function (e) {
+    if (e.provider === 'special') {
+      const m = env(e.cap === 'vision' ? 'HOS_MODEL_VISION' : 'HOS_MODEL_CODE');
+      return Object.assign({}, e, { model: m, label: env(e.cap === 'vision' ? 'HOS_MODEL_VISION_LABEL' : 'HOS_MODEL_CODE_LABEL') || m || e.label });
+    }
     if (e.provider !== 'compat') return Object.assign({}, e);
     return Object.assign({}, e, {
       model: env('HOS_COMPAT_MODEL'),
@@ -59,6 +71,7 @@ function registry() {
 function isAvailable(e) {
   if (e.provider === 'groq') return !!env('GROQ_API_KEY');
   if (e.provider === 'compat') return !!(env('HOS_COMPAT_BASE_URL') && env('HOS_COMPAT_MODEL'));
+  if (e.provider === 'special') return !!e.model && (env('HOS_SPECIAL_BASE_URL') ? true : !!env('GROQ_API_KEY'));
   return false;
 }
 
@@ -107,8 +120,14 @@ async function recordAttempts(sb, task, attempts) {
 // The ordered list of models that would be tried for a task, and why.
 function plan(task, health) {
   const t = TASKS[task] || TASKS.default;
-  const all = registry().filter(isAvailable);
+  const every = registry().filter(isAvailable);
+  const all = every.filter(function (e) { return !e.cap; });
   let ordered = all.filter(function (e) { return e.tier === t.need; }).concat(all.filter(function (e) { return e.tier !== t.need; }));
+  if (t.cap) {
+    const own = every.filter(function (e) { return e.cap === t.cap; });
+    ordered = own.concat(t.general ? all.filter(function (e) { return e.tier === 'deep'; }) : []);
+    return { task: task, need: t.need, why: t.why, candidates: ordered, demoted: [] };
+  }
   if (env('HOS_PREFER_LOCAL') === '1') {
     ordered = ordered.filter(function (e) { return e.provider === 'compat'; }).concat(ordered.filter(function (e) { return e.provider !== 'compat'; }));
   }
@@ -138,12 +157,17 @@ function failureKind(err) {
   return 'network';
 }
 
-async function callOnce(entry, prompt, maxTokens, timeoutMs, systemPrompt) {
+async function callOnce(entry, prompt, maxTokens, timeoutMs, systemPrompt, sink, images) {
   const ctrl = new AbortController();
   const timer = setTimeout(function () { ctrl.abort(); }, timeoutMs);
   try {
-    const base = entry.provider === 'groq' ? 'https://api.groq.com/openai/v1' : env('HOS_COMPAT_BASE_URL').replace(/\/+$/, '');
-    const key = entry.provider === 'groq' ? env('GROQ_API_KEY') : env('HOS_COMPAT_API_KEY');
+    const special = entry.provider === 'special' && !!env('HOS_SPECIAL_BASE_URL');
+    const useGroq = entry.provider === 'groq' || (entry.provider === 'special' && !special);
+    const base = useGroq ? 'https://api.groq.com/openai/v1' : (special ? env('HOS_SPECIAL_BASE_URL') : env('HOS_COMPAT_BASE_URL')).replace(/\/+$/, '');
+    const key = useGroq ? env('GROQ_API_KEY') : (special ? env('HOS_SPECIAL_API_KEY') : env('HOS_COMPAT_API_KEY'));
+    const userContent = images && images.length
+      ? [{ type: 'text', text: prompt }].concat(images.map(function (u) { return { type: 'image_url', image_url: { url: u } }; }))
+      : prompt;
     const headers = { 'Content-Type': 'application/json' };
     if (key) headers.Authorization = 'Bearer ' + key;
     const resp = await fetch(base + '/chat/completions', {
@@ -151,7 +175,7 @@ async function callOnce(entry, prompt, maxTokens, timeoutMs, systemPrompt) {
       body: JSON.stringify({
         model: entry.model,
         max_tokens: maxTokens || 900,
-        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: prompt }],
+        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userContent }],
       }),
     });
     if (!resp.ok) {
@@ -161,6 +185,7 @@ async function callOnce(entry, prompt, maxTokens, timeoutMs, systemPrompt) {
       throw err;
     }
     const data = await resp.json();
+    if (sink && data && data.usage) sink.usage = { input: Number(data.usage.prompt_tokens) || 0, output: Number(data.usage.completion_tokens) || 0 };
     const raw = (data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content) || '';
     return String(raw).replace(/```json|```/g, '').trim();
   } finally { clearTimeout(timer); }
@@ -185,19 +210,21 @@ async function callRouted(prompt, maxTokens, task, opts) {
     const timeout = Math.max(1000, Math.min(remaining - 150, i === 0 && p.candidates.length > 1 ? remaining * 0.7 : remaining));
     const t0 = Date.now();
     try {
-      const text = await callOnce(entry, prompt, maxTokens, timeout, o.systemPrompt || '');
+      const sink = {};
+      const text = await callOnce(entry, prompt, maxTokens, timeout, o.systemPrompt || '', sink, o.images);
       let value;
       if (o.validate) {
         try { value = o.validate(text); } catch (ve) { const be = new Error('bad answer'); be.badAnswer = true; throw be; }
       }
       attempts.push({ id: entry.id, ok: true, ms: Date.now() - t0 });
+      const usage = sink.usage || null;
       await recordAttempts(o.sb, p.task, attempts);
       return {
         text: text, value: value,
         route: {
           task: p.task, need: p.need, why: p.why,
-          model: { id: entry.id, label: entry.label, tier: entry.tier, where: entry.provider === 'compat' ? 'self hosted' : 'cloud' },
-          fallbackUsed: i > 0, demoted: p.demoted, attempts: attempts, ms: Date.now() - started,
+          model: { id: entry.id, label: entry.label, tier: entry.tier, where: entry.provider === 'compat' || (entry.provider === 'special' && process.env.HOS_SPECIAL_BASE_URL) ? 'self hosted' : 'cloud', specialist: entry.cap || null },
+          fallbackUsed: i > 0, demoted: p.demoted, attempts: attempts, ms: Date.now() - started, tokens: usage, cost: estimateCost(entry.id, usage),
         },
       };
     } catch (err) {
@@ -224,4 +251,15 @@ function describe(health) {
   return { models: reg, tasks: tasks };
 }
 
-module.exports = { callOnce, REGISTRY, TASKS, registry, isAvailable, plan, callRouted, describe, failureKind, loadHealth, resetHealthCache, isStruggling };
+// Money cost is only reported when the operator supplies their own prices, as JSON in HOS_PRICES:
+//   {"gpt-oss-120b":{"in":0.15,"out":0.60}}  (US dollars per million tokens, input and output).
+// Without prices, or without token counts from the provider, no cost is shown.
+function estimateCost(modelId, usage) {
+  let table; try { table = process.env.HOS_PRICES ? JSON.parse(process.env.HOS_PRICES) : null; } catch (e) { table = null; }
+  const pr = table && table[modelId];
+  if (!pr || !usage || !(Number(pr.in) >= 0) || !(Number(pr.out) >= 0)) return null;
+  const usd = (usage.input * Number(pr.in) + usage.output * Number(pr.out)) / 1e6;
+  return { usd: Math.round(usd * 1e6) / 1e6, basis: 'your configured prices' };
+}
+
+module.exports = { estimateCost, callOnce, REGISTRY, TASKS, registry, isAvailable, plan, callRouted, describe, failureKind, loadHealth, resetHealthCache, isStruggling };
