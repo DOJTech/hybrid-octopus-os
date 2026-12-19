@@ -1,3 +1,4 @@
+const[nmaj,nmin]=process.versions.node.split('.').map(Number);if(nmaj<22||(nmaj===22&&nmin<13)){console.error('Hybrid Octopus OS needs Node 22.13 or newer. You have '+process.version+'. Install the LTS version from https://nodejs.org, then run "node server.js" again.');process.exit(1)}
 const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),dns=require('dns').promises;
 try{for(const l of fs.readFileSync(path.join(__dirname,'.env'),'utf8').split('\n')){const m=l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^["']|["']$/g,'')}}catch{}
 const PORT=process.env.PORT||3000,DB=process.env.DB_PATH||path.join(__dirname,'data','octopus.sqlite'),PUB=path.join(__dirname,'public');
@@ -36,9 +37,9 @@ async function llm(prompt,role='reasoning',trace=[]){const k=AI_KEY;if(!k)return
  for(const model of new Set([MODEL[role],FALLBACK])){for(let a=0;a<2;a++){const t0=Date.now();aiUse.n++;
   try{const oa=PROV==='openai',r=await fetch(AI_BASE+(oa?'/chat/completions':'/v1/messages'),{method:'POST',headers:oa?{authorization:'Bearer '+k,'content-type':'application/json'}:{'x-api-key':k,'anthropic-version':'2023-06-01','content-type':'application/json'},signal:AbortSignal.timeout(25000),body:JSON.stringify(oa?{model,max_tokens:1800,temperature:0,messages:[{role:'system',content:SYSTEM},{role:'user',content:prompt}]}:{model,max_tokens:1800,system:SYSTEM,messages:[{role:'user',content:prompt}]})});
    const j=await r.json().catch(()=>({}));
-   if(!r.ok){const err=`HTTP ${r.status}: ${(j.error&&j.error.message)||'error'}`.slice(0,160);trace.push({role,model,ms:Date.now()-t0,ok:false,err});if([429,500,502,503,529].includes(r.status)&&a==0){await new Promise(z=>setTimeout(z,400));continue}break}
-   const txt=PROV==='openai'?String(j.choices?.[0]?.message?.content||''):(j.content||[]).map(c=>c.text||'').join(''),m=txt.match(/\{[\s\S]*\}/),out=JSON.parse(m?m[0]:txt);trace.push({role,model,ms:Date.now()-t0,ok:true});aiUse.last=Date.now();return out}
-  catch(e){trace.push({role,model,ms:Date.now()-t0,ok:false,err:String(e.message).slice(0,120)});break}}}return null}
+   if(!r.ok){const err=`HTTP ${r.status}: ${(j.error&&j.error.message)||'error'}`.slice(0,160);trace.push({role,model,ms:Date.now()-t0,ok:false,err});aiUse.err=model+' '+err;if([429,500,502,503,529].includes(r.status)&&a==0){await new Promise(z=>setTimeout(z,400));continue}break}
+   const txt=PROV==='openai'?String(j.choices?.[0]?.message?.content||''):(j.content||[]).map(c=>c.text||'').join(''),m=txt.match(/\{[\s\S]*\}/),out=JSON.parse(m?m[0]:txt);trace.push({role,model,ms:Date.now()-t0,ok:true});aiUse.last=Date.now();aiUse.err='';return out}
+  catch(e){const er=String(e.message).slice(0,120);aiUse.err=model+' '+er;trace.push({role,model,ms:Date.now()-t0,ok:false,err:er});break}}}return null}
 const ctxPack=()=>(db.memory.map(m=>m.text).join('; ')||'no saved memory')+' | recent cases: '+(db.cases.slice(0,3).map(c=>c.text+' ['+c.status+']').join('; ')||'none');
 const RISKY=/\b(delete|erase|send|email|pay|payment|transfer|publish|deploy|production|wire|fire|terminate|shutdown|block)\b/i,WATCH=/\b(suspicious|breach|incident|alert|urgent)\b/i;
 async function plan(text,ctx){const trace=[];
@@ -76,6 +77,16 @@ const readPages=(c,urls)=>Promise.all(urls.slice(0,3).map(async u=>{try{const si
 function purge(){const d=+process.env.OCTO_RETENTION_DAYS;if(!d)return;const cut=new Date(Date.now()-d*864e5).toISOString(),old=db.cases.filter(c=>c.created<cut);if(!old.length)return;
  for(const c of old)sql.prepare('DELETE FROM cases WHERE id=?').run(c.id);db.cases=db.cases.filter(c=>c.created>=cut);log('retention_purge',{removed:old.length,days:d})}
 purge();setInterval(purge,864e5).unref();setInterval(()=>RL.clear(),6e4).unref();
+const mailUse={ok:0},LOCKED=process.env.COOKIE_SECURE==='1'||process.env.OCTO_REQUIRE_OWNER==='1';
+// One real call to the AI service and the email service. Runs on demand (Proof tab) and once at startup, so the Proof tab shows the truth.
+async function selfCheck(){const o={},tr=[];
+ if(AI_KEY){const a=await llm('Return {"ok":true}','reasoning',tr);o.ai={ok:!!a,trace:tr,note:a?'Live AI answered.':'No valid answer. '+(aiUse.err||'Check the key, base address and model name.')}}else o.ai={ok:false,note:'No AI key is set.'};
+ const bk=process.env.BREVO_API_KEY,rk=process.env.RESEND_API_KEY;
+ if(bk||rk){const r=await(bk?fetch((process.env.BREVO_BASE_URL||'https://api.brevo.com')+'/v3/account',{headers:{'api-key':bk},signal:AbortSignal.timeout(8000)}):fetch('https://api.resend.com/domains',{headers:{authorization:'Bearer '+rk},signal:AbortSignal.timeout(8000)})).catch(()=>null);
+  if(r&&r.ok)mailUse.ok=Date.now();o.email={ok:!!r&&r.ok,note:r?(r.ok?'Key accepted.':'HTTP '+r.status+(bk?': check the key.':'. A sending-only Resend key can be refused here and still send: confirm by emailing yourself.')):'Could not reach the email service.'}}
+ else o.email={ok:false,note:'No email key is set. Set BREVO_API_KEY (works with a Gmail address) or RESEND_API_KEY, plus MAIL_FROM.'};
+ o.encryption=!!KEY;o.mailFrom=process.env.MAIL_FROM||'(default test sender)';return o}
+setTimeout(()=>{if(process.env.OCTO_NO_STARTUP_CHECK!=='1'&&(AI_KEY||process.env.BREVO_API_KEY||process.env.RESEND_API_KEY))selfCheck().catch(()=>{})},3000).unref();
 const metrics=c=>{const f=(c.evidence||[]).flatMap(e=>e.findings||[]),ok=f.filter(x=>x.verified).length;return{sources:(c.evidence||[]).length,read:(c.evidence||[]).filter(e=>!e.error).length,quotes:f.length,verified:ok,score:f.length?Math.round(100*ok/f.length):0}};
 function pdf(lines){const L=[];for(const l of lines)for(let i=0;i<Math.max(1,l.length);i+=95)L.push(l.slice(i,i+95));
  const pages=[];for(let i=0;i<L.length;i+=52)pages.push(L.slice(i,i+52));
@@ -113,13 +124,14 @@ http.createServer(async(req,res)=>{try{
  let me=db.members.find(k=>key&&k.hash===sha(String(key))),sess=null;
  if(!me&&sid){sess=db.sessions.find(s=>s.h===sha(sid)&&new Date(s.exp)>new Date());me=sess&&db.members.find(k=>k.id===sess.mid);
   if(me&&m!=='GET'&&(req.headers['x-csrf']!==sess.csrf||(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)))return send(res,403,{error:'Security check failed. Reload the page.'})}
- if(p==='/api/team'&&m==='GET')return send(res,200,{open:!db.members.length,csrf:sess&&sess.csrf,me:me&&{id:me.id,name:me.name,role:me.role},members:me?db.members.map(k=>({id:k.id,name:k.name,role:k.role})):[]});
- if(p==='/api/team/setup'&&m==='POST'){if(db.members.length)return send(res,409,{error:'A team already exists.'});const n=String(b.name||'').trim().slice(0,40);if(!n)return send(res,400,{error:'Enter your name.'});
+ if(p==='/api/team'&&m==='GET')return send(res,200,{open:!db.members.length,locked:!db.members.length&&LOCKED,needCode:!!process.env.OCTO_SETUP_CODE,csrf:sess&&sess.csrf,me:me&&{id:me.id,name:me.name,role:me.role},members:me?db.members.map(k=>({id:k.id,name:k.name,role:k.role})):[]});
+ if(p==='/api/team/setup'&&m==='POST'){if(db.members.length)return send(res,409,{error:'A team already exists.'});if(process.env.OCTO_SETUP_CODE&&b.code!==process.env.OCTO_SETUP_CODE)return send(res,403,{error:'Wrong setup code.'});const n=String(b.name||'').trim().slice(0,40);if(!n)return send(res,400,{error:'Enter your name.'});
   const k=addMember(n,'owner');log('team_setup',{name:n});return send(res,200,{key:k,csrf:startSession(req,res,db.members.at(-1))})}
  if(p==='/api/session'&&m==='POST'){const ip0=ipOf(req),f0=FAILS.get(ip0)||{n:0,t:Date.now()};if(Date.now()-f0.t>6e5){f0.n=0;f0.t=Date.now()}if(f0.n>10)return send(res,429,{error:'Too many attempts. Try again in 10 minutes.'});
   const mm=db.members.find(k=>k.hash===sha(String(b.key||'')));if(!mm){f0.n++;FAILS.set(ip0,f0);return send(res,401,{error:'That access key did not work.'})}
   log('login',{member:mm.name});return send(res,200,{csrf:startSession(req,res,mm),me:{id:mm.id,name:mm.name,role:mm.role}})}
  if(p==='/api/session'&&m==='DELETE'){if(sess){db.sessions=db.sessions.filter(s=>s!==sess);sql.prepare('DELETE FROM sessions WHERE h=?').run(sess.h)}res.setHeader('set-cookie','octo_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return send(res,200,{ok:true})}
+ if(!db.members.length&&LOCKED)return send(res,403,{error:'Create the owner on the Team tab first.'});
  const ip=ipOf(req),fl=FAILS.get(ip)||{n:0,t:Date.now()};if(Date.now()-fl.t>6e5){fl.n=0;fl.t=Date.now()}
  if(db.members.length&&!me){if(key){fl.n++;FAILS.set(ip,fl)}return send(res,fl.n>10?429:401,{error:fl.n>10?'Too many wrong keys. Try again in 10 minutes.':'Enter your access key to continue.'})}
  if(me&&me.role==='viewer'&&m!=='GET')return send(res,403,{error:'Viewers have read-only access.'});
@@ -141,19 +153,15 @@ http.createServer(async(req,res)=>{try{
   it('working','Web safety','https only, private network addresses blocked, redirects re-checked.'),
   it(team?'working':'demo','Role-based access and revocation',team?'Owner, approver and viewer roles are enforced by the server. Access can be revoked.':'Not switched on yet. Create the owner in the Team tab.'),
   it(KEY?'working':'demo','Encryption at rest',KEY?'AES-256-GCM on the data file.':'Not switched on. Set OCTO_DATA_KEY.'),
-  it(ai&&aiUse.last?'working':'demo','Live AI reasoning and model routing',ai?(aiUse.last?'Last successful live call: '+new Date(aiUse.last).toISOString()+'. ':'Key is set but no live call has succeeded yet: run service checks. ')+'Roles: '+Object.entries(MODEL).map(([r,k])=>r+' = '+k).join(', ')+'. Fallback: '+FALLBACK+'.':'Using the local rule-based planner. Set ANTHROPIC_API_KEY.'),
-  it(mail?'working':'demo','Real email sending',mail?'Sends through your email provider after approval.':'Not configured. Set RESEND_API_KEY.'),
-  it('demo','Security alert scenario','The alert is simulated. Reading, fingerprinting and quote checking of it are real.'),
+  it(ai&&aiUse.last?'working':'demo','Live AI reasoning and model routing',ai?(aiUse.last?'Last successful live call: '+new Date(aiUse.last).toISOString()+'. ':(aiUse.err?'Last attempt failed: '+aiUse.err+'. ':'Key is set but no live call has succeeded yet: run service checks. '))+'Roles: '+Object.entries(MODEL).map(([r,k])=>r+' = '+k).join(', ')+'. Fallback: '+FALLBACK+'.':'Using the local rule-based planner. Set ANTHROPIC_API_KEY.'),
+  it(mail&&mailUse.ok?'working':'demo','Real email sending',mail?(mailUse.ok?'Provider key accepted. Sends after approval.':'Key set but not verified yet: run service checks.'):'Not configured. Set BREVO_API_KEY (works with a Gmail address) or RESEND_API_KEY, plus MAIL_FROM.'),
+  it('demo','Security alert scenario','Simulated on purpose so the flow can be shown without a real incident. Reading, fingerprinting and quote checking are real. It stays labelled demonstration until a real alert system feeds it.'),
   it(PROV==='openai'&&aiUse.last?'working':'demo','Other AI vendors (Groq, Gemini, OpenRouter, Mistral, Ollama)',PROV==='openai'?'Active: '+AI_BASE+(aiUse.last?'. A live call has succeeded.':'. No successful call yet: run service checks.'):'Supported with OCTO_AI_PROVIDER=openai. Not active.'),
   it('future','Robotics, local AI, smart glasses, specialized computing','Roadmap only. Nothing is built.')])}
  if(m==='GET'&&p==='/api/backup'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can download backups.'});
   const f=path.join(path.dirname(DB),'backup-'+Date.now()+'.sqlite');sql.exec(`VACUUM INTO '${f.replace(/'/g,"''")}'`);const buf=fs.readFileSync(f);fs.unlinkSync(f);log('backup',{by:me&&me.name});
   res.writeHead(200,{'content-type':'application/octet-stream','content-disposition':'attachment; filename="octopus-backup.sqlite"'});return res.end(buf)}
- if(m==='POST'&&p==='/api/diagnostics'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can run service checks.'});const o={},tr=[];
-  if(AI_KEY){const a=await llm('Return {"ok":true}','reasoning',tr);o.ai={ok:!!a,trace:tr,note:a?'Live AI answered.':'No valid answer. Check the key, model names and credit.'}}else o.ai={ok:false,note:'ANTHROPIC_API_KEY is not set.'};
-  if(process.env.BREVO_API_KEY){const r=await fetch((process.env.BREVO_BASE_URL||'https://api.brevo.com')+'/v3/account',{headers:{'api-key':process.env.BREVO_API_KEY},signal:AbortSignal.timeout(8000)}).catch(()=>null);o.email={ok:!!r&&r.ok,note:r?(r.ok?'Brevo key accepted.':'HTTP '+r.status+': check the key.'):'Could not reach Brevo.'}}else if(process.env.RESEND_API_KEY){const r=await fetch('https://api.resend.com/domains',{headers:{authorization:'Bearer '+process.env.RESEND_API_KEY},signal:AbortSignal.timeout(8000)}).catch(()=>null);
-   o.email={ok:!!r&&r.ok,note:r?(r.ok?'Key accepted.':'HTTP '+r.status+'. A sending-only key can be refused here and still send: confirm by emailing yourself.'):'Could not reach Resend.'}}else o.email={ok:false,note:'RESEND_API_KEY is not set.'};
-  o.encryption=!!KEY;o.mailFrom=process.env.MAIL_FROM||'(default test sender)';return send(res,200,o)}
+ if(m==='POST'&&p==='/api/diagnostics'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can run service checks.'});return send(res,200,await selfCheck())}
  if(m==='GET'&&p==='/api/ledger')return send(res,200,db.ledger);
  if(m==='GET'&&p==='/api/verify')return send(res,200,verify());
  if(m==='GET'&&p==='/api/export')return send(res,200,{...db,members:db.members.map(k=>({id:k.id,name:k.name,role:k.role}))});
@@ -172,7 +180,7 @@ http.createServer(async(req,res)=>{try{
    const from=process.env.MAIL_FROM||'onboarding@resend.dev',fm=from.match(/^(.*?)\s*<([^>]+)>$/)||[0,'',from];
    const r=process.env.BREVO_API_KEY?await fetch((process.env.BREVO_BASE_URL||'https://api.brevo.com')+'/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'content-type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({sender:{...(fm[1]?{name:fm[1]}:{}),email:fm[2]},to:to.map(e=>({email:e})),subject,textContent:text})})
     :await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({from,to,subject,text})});
-   const j=await r.json().catch(()=>({}));if(!r.ok)return send(res,502,{error:'The email provider refused it: '+(j.message||r.status)});
+   const j=await r.json().catch(()=>({}));if(!r.ok)return send(res,502,{error:'The email provider refused it: '+(j.message||r.status)});mailUse.ok=Date.now();
    c.emails=(c.emails||[]).concat({to,subject,id:j.id||j.messageId,ts:new Date().toISOString()});sv();log('email_sent',{by:me&&me.name,case:c.id,to,subject,id:j.id||j.messageId});return send(res,200,c)}
   if(x[2]==='share'){c.share={token:crypto.randomBytes(16).toString('hex'),expires:new Date(Date.now()+864e5).toISOString()};sv();log('share',{by:me&&me.name,case:c.id,expires:c.share.expires});return send(res,200,c)}
   if(x[2]==='decide'){if(c.status!=='planned')return send(res,409,{error:'This case already has a decision.'});

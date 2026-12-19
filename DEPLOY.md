@@ -50,6 +50,7 @@ Place them in Render: service, Environment. Locally: a .env file next to server.
 | OCTO_DATA_KEY | 64 random hex characters | Encrypts stored data. Make one: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | ANTHROPIC_API_KEY | sk-ant-... from console.anthropic.com | Live AI. Without it the local planner runs. |
 | OCTO_MODEL_REASONING / _LANGUAGE / _CODING / _VISION | claude-sonnet-5-5 / claude-haiku-5-5 / claude-sonnet-5-5 / claude-sonnet-5-5 | Model per job. |
+| OCTO_SETUP_CODE | a secret word you choose | Required to create the owner. Stops strangers claiming an empty app. |
 | OCTO_AI_DAILY_LIMIT | 500 | Most AI calls per day. Protects your bill. Past it, the local planner is used. |
 | ANTHROPIC_BASE_URL | leave unset | Only for a proxy or testing. Default https://api.anthropic.com. |
 | OCTO_MODEL_FALLBACK | claude-haiku-5-5 | Used if the first model fails. |
@@ -58,6 +59,15 @@ Place them in Render: service, Environment. Locally: a .env file next to server.
 | COOKIE_SECURE | 1 | Secure cookies and HSTS. Set when served over HTTPS. |
 | TRUST_PROXY | 1 | Use the real visitor address behind Render's proxy for rate limits. |
 | OCTO_RETENTION_DAYS | 90 | Auto-delete cases older than this. Leave unset to keep everything. |
+
+## Make every Proof item green
+| Proof item | What to do |
+|---|---|
+| Role-based access and revocation | Open the app, Team tab, create the owner. Save the key shown: it appears once. |
+| Live AI reasoning and model routing, Other AI vendors | Set the AI variables, redeploy. The app tests the AI by itself at startup and the Proof tab shows the result or the exact error. Run service checks to re-test. |
+| Real email sending | Set `BREVO_API_KEY` and `MAIL_FROM` (or Resend), redeploy, then Run service checks. |
+| Security alert scenario | Stays "Demonstration only" on purpose: it is a simulated incident for demos. Real pages you paste into the app are already real. |
+Hosted mode (COOKIE_SECURE=1) refuses all use until the owner exists, so strangers cannot use your AI quota. Also set `OCTO_SETUP_CODE` to any secret word: only someone who knows it can create the owner. This matters most on Render's free plan, where a restart wipes the owner and the first visitor could claim it.
 
 ## Before real users
 Download a backup weekly (Cases tab). Have the privacy page (public/privacy.html) reviewed by a lawyer. Run `npm test` and `npm run eval` after every change. Use the Copilot Space prompts for Postgres, single sign-on and more AI vendors.

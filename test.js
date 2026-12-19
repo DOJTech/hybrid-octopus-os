@@ -1,6 +1,6 @@
 const http=require('http'),{spawn}=require('child_process'),fs=require('fs'),os=require('os'),path=require('path'),assert=require('assert');
 let db=path.join(os.tmpdir(),'oct-'+Date.now()+'.sqlite'),port=4100+Math.floor(Math.random()*500);
-const start=(x={})=>new Promise(r=>{const p=spawn('node',['server.js'],{env:{...process.env,PORT:port,DB_PATH:db,ANTHROPIC_API_KEY:'',RESEND_API_KEY:'',OCTO_DATA_KEY:'',...x}});p.stdout.on('data',()=>r(p))});
+const start=(x={})=>new Promise(r=>{const p=spawn('node',['server.js'],{env:{...process.env,PORT:port,DB_PATH:db,ANTHROPIC_API_KEY:'',RESEND_API_KEY:'',OCTO_DATA_KEY:'',OCTO_NO_STARTUP_CHECK:'1',...x}});p.stdout.on('data',()=>r(p))});
 const stop=p=>new Promise(r=>{p.once('exit',r);p.kill()});
 const api=(m,u,b,k)=>fetch(`http://localhost:${port}/api${u}`,{method:m,headers:{'content-type':'application/json',...(k?{'x-key':k}:{})},body:b&&JSON.stringify(b)}).then(async r=>({s:r.status,j:await r.json()}));
 (async()=>{let s=await start(),t0=Date.now(),r=await api('POST','/intent',{text:'Send the payment report to my investors'});assert.ok(Date.now()-t0<500,'planning must be fast');
@@ -52,6 +52,7 @@ await api('POST',`/cases/${lr.id}/decide`,{decision:'approve',ack:true});
 const le=(await api('POST',`/cases/${lr.id}/execute`,{urls:['demo://security-alert']})).j;
 assert.deepEqual(le.evidence[0].findings.map(f=>f.verified),[true,false],'invented quotes are flagged');assert.equal(le.metrics.score,50);
 assert.ok(seen.length>=3&&seen.every(x=>!x.includes('BADKEY')),'API key is sent');assert.equal((await api('POST','/diagnostics',{})).j.ai.ok,true);
+assert.equal((await api('GET','/proof')).j.find(i=>i.name==='Live AI reasoning and model routing').label,'working','proof turns working after a live call');
 mock.close();
 const mp2=mp+301,seen2=[],mock2=http.createServer((q,r)=>{let d='';q.on('data',c=>d+=c);q.on('end',()=>{const b=JSON.parse(d);seen2.push([q.url,q.headers.authorization,b.model,b.messages[0].role].join('|'));
  r.writeHead(200,{'content-type':'application/json'});r.end(JSON.stringify({choices:[{message:{content:JSON.stringify({interpretation:'Free model understood',missing:[],constraints:[],nextStep:'Go',objective:'x',risks:['r'],unknowns:[],steps:[{title:'s',needsApproval:false}],options:[1,2,3].map(i=>({name:'o'+i,consequences:'c',risks:'r',alternative:'a'})),verifyFirst:['v'],expected:'e',risk:'low',confidence:.8})}}]}))})});await new Promise(r=>mock2.listen(mp2,r));
@@ -61,5 +62,9 @@ assert.equal(seen2[0],'/v1/chat/completions|Bearer free-key|free-model|system','
 const mp3=mp+602,seen3=[],mock3=http.createServer((q,r)=>{let d='';q.on('data',c=>d+=c);q.on('end',()=>{const b=JSON.parse(d);seen3.push([q.url,q.headers['api-key'],b.sender.email,b.to[0].email].join('|'));r.writeHead(201,{'content-type':'application/json'});r.end('{"messageId":"<abc@brevo>"}')})});await new Promise(r=>mock3.listen(mp3,r));
 await stop(s);db=path.join(os.tmpdir(),'oct5-'+Date.now()+'.sqlite');s=await start({ANTHROPIC_API_KEY:'',BREVO_API_KEY:'bk',BREVO_BASE_URL:`http://localhost:${mp3}`,MAIL_FROM:'Octopus <me@gmail.com>'});
 const bc=(await api('POST','/intent',{text:'Compare two note taking apps'})).j;await api('POST',`/cases/${bc.id}/decide`,{decision:'approve'});
-assert.equal((await api('POST',`/cases/${bc.id}/email`,{to:'you@gmail.com',body:'hello'})).s,200);assert.equal(seen3[0],'/v3/smtp/email|bk|me@gmail.com|you@gmail.com','Brevo request format');mock3.close();
+assert.equal((await api('POST',`/cases/${bc.id}/email`,{to:'you@gmail.com',body:'hello'})).s,200);assert.equal(seen3[0],'/v3/smtp/email|bk|me@gmail.com|you@gmail.com','Brevo request format');
+assert.equal((await api('GET','/proof')).j.find(i=>i.name==='Real email sending').label,'working','email proof turns working after a send');mock3.close();
+await stop(s);db=path.join(os.tmpdir(),'oct6-'+Date.now()+'.sqlite');s=await start({COOKIE_SECURE:'1',OCTO_SETUP_CODE:'abc',ANTHROPIC_API_KEY:''});
+assert.equal((await api('GET','/state')).s,403,'hosted mode is locked until the owner exists');const tm=(await api('GET','/team')).j;assert.ok(tm.locked&&tm.needCode);
+assert.equal((await api('POST','/team/setup',{name:'Zed'})).s,403,'setup code required');assert.equal((await api('POST','/team/setup',{name:'Zed',code:'abc'})).s,200);
 await stop(s);console.log('All tests passed')})().catch(e=>{console.error(e);process.exit(1)});
