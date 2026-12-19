@@ -1,0 +1,32 @@
+# Render Blueprint for real users: a paid instance with a persistent disk (free instances lose files on every restart).
+services:
+  - type: web
+    name: hybrid-octopus-os
+    runtime: node
+    plan: starter
+    buildCommand: echo "nothing to build"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    disk:
+      name: octo-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DB_PATH
+        value: /var/data/octopus.sqlite
+      - key: COOKIE_SECURE
+        value: "1"
+      - key: TRUST_PROXY
+        value: "1"
+      - key: OCTO_RETENTION_DAYS
+        value: "90"
+      - key: OCTO_DATA_KEY
+        generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false

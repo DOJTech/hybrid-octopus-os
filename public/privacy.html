@@ -1,43 +1,9 @@
-<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy | Hybrid Octopus OS</title>
-<link rel="stylesheet" href="app.css"><link rel="stylesheet" href="ui.css?v=98">
-<link rel="stylesheet" href="brand.css?v=98"><link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="page-privacy.css?v=100">
-</head><body><div class="doc">
-<p><a href="/">&larr; Back to Hybrid Octopus OS</a></p>
-<h1>Privacy</h1><p>Last updated: 21 October 2026</p>
-<div class="note">This is an early product. This page describes what the software actually does today, in plain language. It is a working draft and has not yet been reviewed by a lawyer; it will be before any paid or enterprise launch.</div>
-<h2>What we store</h2><ul>
-<li>A private workspace identifier. You do not create an account: your browser is given a random anonymous identity so your data stays separate from everyone else's. It lives in your browser's storage.</li>
-<li>An email address, only if you choose to add one under My data to secure your workspace, send real emails or use teams (handled by Supabase Auth).</li>
-<li>The intentions you type, the AI's analysis of them, your approvals and rejections, outcomes, and the lessons you approve for memory.</li>
-<li>Goals and projects you choose to save. Relevant ones are sent to the AI model with a request so its answer fits your situation. You can switch this off, and delete any item, in the Memory panel.</li>
-<li>An offline copy of your goals, lessons, recent cases and ledger, kept only in this browser so the app can be read without a connection. Remove it any time under My data.</li>
-<li>If you publish a case link: a frozen summary (your question, the recommendation, risks and comparison), a one way hash of the link's secret, its expiry and how many times it was opened. Anyone with the link can read the summary until it expires or you withdraw it.</li>
-<li>Model health counters: which model answered, whether it succeeded and how long it took. No text and no identity is stored with them.</li>
-<li>A permission ledger: a tamper evident record of every grant, denial or revocation, each entry chained to the previous one by a cryptographic hash.</li>
-<li>If you use the email feature: the recipient, subject and delivery status of messages you chose to send.</li>
-<li>If you use team mode: team names and the email addresses and roles of members.</li>
-<li>A daily usage counter, used only to limit abuse, plus a one way scrambled (hashed) form of your network address so that one network cannot create unlimited workspaces. The address itself is not stored.</li>
-</ul>
-<h2>Who processes it</h2><ul>
-<li><b>Supabase</b> stores the database and issues the private workspace identity.</li>
-<li><b>Groq</b> (and, if the operator configures one, a self hosted model) runs the AI model; the app picks the model per task and shows you which one answered. The text of your intention and the stage results needed for the next stage are sent to it to generate answers. Do not enter passwords, card numbers or other secrets.</li>
-<li><b>Resend</b> delivers an email only when you approve and send one.</li>
-<li><b>Your browser's speech service</b>, only if you press Speak: the audio is sent to your browser vendor for transcription. We never receive the audio, only the text.</li>
-<li><b>Netlify</b> hosts the site and runs the server functions.</li>
-</ul>
-<h2>What we do not do</h2><ul>
-<li>We do not sell your data and we do not run advertising or third party analytics.</li>
-<li>Nothing is sent to anyone outside you without an approval you recorded.</li>
-</ul>
-<h2>Your controls</h2><ul>
-<li>Open <b>My data</b> in the top bar to download everything stored about you, or to permanently erase your workspace and all of it.</li>
-<li>Forget any remembered lesson at any time from the memory panel. Switch memory off per session.</li>
-<li>Export your permission ledger as CSV or PDF, and verify its integrity, from the Permission ledger panel.</li>
-</ul>
-<h2>Retention</h2><p>Data is kept until you delete it. Workspaces with no activity for 90 days or more may be removed automatically. Erasing your workspace removes your rows and your identity. Backups held by our database provider may persist for a short period afterwards.</p>
-<h2>Security</h2><p>Every table is protected by row level security so that one workspace cannot read another's rows. Server functions verify your workspace identity on every request. Because there is no password, clearing your browser's site data without first adding an email can make your workspace unreachable. To report a vulnerability, email <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a>.</p>
-<h2>Contact</h2><p>Privacy questions or requests: <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a>.</p><p style="margin-top:40px;font-size:0.8rem;color:var(--ink-faint);">Hybrid Octopus OS, Founder - Anurag Yadav, Partner and Builder - Dolapo Oyatomi. Questions: <a href="mailto:hybridoctopusos@gmail.com">hybridoctopusos@gmail.com</a></p>
-</div></body></html>
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Privacy and terms - Hybrid Octopus OS</title>
+<body style="font:16px/1.6 Georgia,serif;max-width:720px;margin:2rem auto;padding:0 1rem;background:#050E15;color:#E6EEF3"><h1>Privacy and terms</h1>
+<p><b>Template: have a lawyer review it before you rely on it, and replace the contact line.</b></p>
+<h2>What is stored</h2><p>Your goals, plans, approvals, the quotes and fingerprints of pages you ask it to read (not the full pages), notes you add to memory, team names and roles, and an audit ledger of actions. Access keys are stored only as one-way hashes.</p>
+<h2>Where and how</h2><p>On the server running this app, in a database that can be encrypted at rest. Sessions use secure cookies. Cases can be auto-deleted after a retention period set by the operator. The audit ledger is kept so actions stay verifiable.</p>
+<h2>Who sees it</h2><p>Your team members, according to their role. If live AI is switched on, your goal text and the text of pages you ask it to read are sent to the AI provider to produce plans. Some free AI tiers let the provider use prompts to improve their models, so do not enter confidential information when using one. If email is switched on, messages you approve are sent through the email provider. Nothing is sent without your approval.</p>
+<h2>Your choices</h2><p>You can export, back up, delete memory, or erase cases at any time. Ask the operator for removal of audit entries that name you.</p>
+<h2>Terms</h2><p>AI output can be wrong. This tool shows evidence and asks for your approval, but you are responsible for decisions and actions taken. Provided as is, without warranty.</p>
+<p>Contact: replace with your support email.</p></body>
