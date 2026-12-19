@@ -22,7 +22,8 @@ The app works fully with no key at all (built-in planner, free). To add live AI 
 | OCTO_AI_PROVIDER | openai |
 | OCTO_AI_API_KEY | the free key from the provider |
 | OCTO_AI_BASE_URL | Groq: https://api.groq.com/openai/v1 · Gemini: https://generativelanguage.googleapis.com/v1beta/openai · OpenRouter: https://openrouter.ai/api/v1 · Ollama (your own computer): http://localhost:11434/v1 |
-| OCTO_AI_MODEL | Groq: llama-3.1-8b-instant · Gemini: a current Flash model name from aistudio.google.com · OpenRouter: a model ending in :free · Ollama: llama3.2 |
+| OCTO_AI_MODEL | Groq: openai/gpt-oss-20b · Gemini: a current Flash model name from aistudio.google.com · OpenRouter: a model ending in :free · Ollama: llama3.2 |
+Model names change often: Groq retired llama-3.1-8b-instant on 16 August 2026 and recommends openai/gpt-oss-20b (or openai/gpt-oss-120b). If a model name stops working, the Proof tab's Run service checks lists the names your key can use.
 Get keys: console.groq.com/keys, aistudio.google.com/apikey, openrouter.ai/keys. As of the sources I found (2026), Groq, Google AI Studio and OpenRouter free tiers need no credit card, with limits of roughly 30 requests per minute on Groq's small model and 50 per day on OpenRouter's free models. Limits change often, so check each site. Free tiers can use your prompts to improve their models: do not put confidential data through them. Small free models write weaker plans than Claude: run `npm run eval` to measure.
 Then restart and use Proof tab, Run service checks.
 
@@ -50,6 +51,7 @@ Place them in Render: service, Environment. Locally: a .env file next to server.
 | OCTO_DATA_KEY | 64 random hex characters | Encrypts stored data. Make one: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | ANTHROPIC_API_KEY | sk-ant-... from console.anthropic.com | Live AI. Without it the local planner runs. |
 | OCTO_MODEL_REASONING / _LANGUAGE / _CODING / _VISION | claude-sonnet-5-5 / claude-haiku-5-5 / claude-sonnet-5-5 / claude-sonnet-5-5 | Model per job. |
+| OCTO_ALERT_TOKEN | a long random secret | Turns on real alert intake. Make one like OCTO_DATA_KEY. Monitoring tools send it to prove they are allowed. |
 | OCTO_SETUP_CODE | a secret word you choose | Required to create the owner. Stops strangers claiming an empty app. |
 | OCTO_AI_DAILY_LIMIT | 500 | Most AI calls per day. Protects your bill. Past it, the local planner is used. |
 | ANTHROPIC_BASE_URL | leave unset | Only for a proxy or testing. Default https://api.anthropic.com. |
@@ -60,13 +62,20 @@ Place them in Render: service, Environment. Locally: a .env file next to server.
 | TRUST_PROXY | 1 | Use the real visitor address behind Render's proxy for rate limits. |
 | OCTO_RETENTION_DAYS | 90 | Auto-delete cases older than this. Leave unset to keep everything. |
 
+## Real alerts from a monitoring tool
+1. Set `OCTO_ALERT_TOKEN` in Render (a long random secret) and redeploy.
+2. In your monitoring tool, add a **webhook** notification: method POST, address `https://YOUR-APP.onrender.com/api/alerts/intake`, JSON body. Send the token in a header `Authorization: Bearer YOUR_TOKEN` (best) or `X-Alert-Token`. If the tool cannot set headers, add `?token=YOUR_TOKEN` to the address (it can then appear in that tool's logs).
+3. Body: `{"title":"API is down","message":"Health check returned HTTP 503 for 3 minutes.","severity":"critical","source":"my-monitor"}`. Common shapes from Uptime Kuma, UptimeRobot and Prometheus Alertmanager are also understood. I tested them with sample payloads, not with those live tools.
+4. Each alert becomes a case marked REAL ALERT, at least medium risk, waiting for a human decision. Repeats of the same alert within an hour merge into one case. After approval, "Use this alert as the source" reads the real alert text and checks quotes against it.
+5. Test without any tool: Proof tab, "Send a test alert" (marked TEST ALERT, never counted as real). The Proof label turns green only after a real alert arrives through the webhook.
+
 ## Make every Proof item green
 | Proof item | What to do |
 |---|---|
 | Role-based access and revocation | Open the app, Team tab, create the owner. Save the key shown: it appears once. |
 | Live AI reasoning and model routing, Other AI vendors | Set the AI variables, redeploy. The app tests the AI by itself at startup and the Proof tab shows the result or the exact error. Run service checks to re-test. |
 | Real email sending | Set `BREVO_API_KEY` and `MAIL_FROM` (or Resend), redeploy, then Run service checks. |
-| Security alert scenario | Stays "Demonstration only" on purpose: it is a simulated incident for demos. Real pages you paste into the app are already real. |
+| Security alert scenario | Set OCTO_ALERT_TOKEN and connect a monitoring tool (section above). It turns green after the first real alert arrives. The investor demo button stays simulated. |
 Hosted mode (COOKIE_SECURE=1) refuses all use until the owner exists, so strangers cannot use your AI quota. Also set `OCTO_SETUP_CODE` to any secret word: only someone who knows it can create the owner. This matters most on Render's free plan, where a restart wipes the owner and the first visitor could claim it.
 
 ## Before real users
