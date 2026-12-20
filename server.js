@@ -10,11 +10,12 @@ const dec=t=>{const j=JSON.parse(t);if(!j.enc)return t;if(!KEY)throw Error('Data
 const{DatabaseSync}=require('node:sqlite');fs.mkdirSync(path.dirname(DB),{recursive:true});const sql=new DatabaseSync(DB);
 sql.exec(`PRAGMA journal_mode=WAL;PRAGMA busy_timeout=5000;
 CREATE TABLE IF NOT EXISTS cases(id TEXT PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS memory(id TEXT PRIMARY KEY,data TEXT NOT NULL);CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions(h TEXT PRIMARY KEY,mid TEXT,csrf TEXT,exp TEXT);CREATE TABLE IF NOT EXISTS ledger(i INTEGER PRIMARY KEY,ts TEXT,type TEXT,detail TEXT,prev TEXT,hash TEXT);
+CREATE TABLE IF NOT EXISTS sessions(h TEXT PRIMARY KEY,mid TEXT,csrf TEXT,exp TEXT);CREATE TABLE IF NOT EXISTS idem(k TEXT PRIMARY KEY,resp TEXT,ts TEXT);CREATE TABLE IF NOT EXISTS ledger(i INTEGER PRIMARY KEY,ts TEXT,type TEXT,detail TEXT,prev TEXT,hash TEXT);
 CREATE TRIGGER IF NOT EXISTS ledger_no_update BEFORE UPDATE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS ledger_no_delete BEFORE DELETE ON ledger BEGIN SELECT RAISE(ABORT,'ledger is append-only'); END;`);
 const seal=o=>KEY?enc(JSON.stringify(o)):JSON.stringify(o),open=t=>JSON.parse(dec(t)),up=t=>sql.prepare(`INSERT INTO ${t}(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data`);
 const Q={cases:up('cases'),memory:up('memory'),members:up('members'),addL:sql.prepare('INSERT INTO ledger(i,ts,type,detail,prev,hash) VALUES(?,?,?,?,?,?)')},sealD=d=>KEY?enc(JSON.stringify(d)):JSON.stringify(d);
+const idemGet=k=>{const r=sql.prepare('SELECT resp FROM idem WHERE k=?').get(k);return r&&open(r.resp)},idemPut=(k,v)=>sql.prepare('INSERT OR IGNORE INTO idem(k,resp,ts) VALUES(?,?,?)').run(k,seal(v),new Date().toISOString()); // replayed offline requests never duplicate
 const legacy=path.join(path.dirname(DB),'db.json'); // one-time import of the old JSON store
 if(!sql.prepare('SELECT 1 AS x FROM ledger LIMIT 1').get()&&fs.existsSync(legacy)){const o=JSON.parse(dec(fs.readFileSync(legacy,'utf8')));
  for(const c of [...(o.cases||[])].reverse())Q.cases.run(c.id,seal(c));for(const m of o.memory||[])Q.memory.run(m.id,seal(m));for(const m of o.members||[])Q.members.run(m.id,seal(m));for(const e of o.ledger||[])Q.addL.run(e.i,e.ts,e.type,sealD(e.detail),e.prev,e.hash)}
@@ -42,13 +43,13 @@ async function llm(prompt,role='reasoning',trace=[]){const k=AI_KEY;if(!k)return
   catch(e){const er=String(e.message).slice(0,120);aiUse.err=model+' '+er;trace.push({role,model,ms:Date.now()-t0,ok:false,err:er});break}}}return null}
 const ctxPack=()=>(db.memory.map(m=>m.text).join('; ')||'no saved memory')+' | recent cases: '+(db.cases.slice(0,3).map(c=>c.text+' ['+c.status+']').join('; ')||'none');
 const RISKY=/\b(delete|erase|send|email|pay|payment|transfer|publish|deploy|production|wire|fire|terminate|shutdown|block)\b/i,WATCH=/\b(suspicious|breach|incident|alert|urgent)\b/i;
-async function plan(text,ctx){const trace=[];
- const a=await llm(`You are Hybrid Octopus OS. Goal: "${text}". Context: ${ctx}. Return JSON {"interpretation":"","missing":[""],"constraints":[""],"nextStep":"","objective":"","risks":[""],"unknowns":[""],"steps":[{"title":"","needsApproval":true}],"options":[{"name":"","consequences":"","risks":"","alternative":""}],"verifyFirst":[""],"expected":"","risk":"low|medium|high","confidence":0.0}`,'reasoning',trace);
+async function plan(text,ctx){const trace=[],route=routeFor(text);
+ const a=await llm(`You are Hybrid Octopus OS. Goal: "${text}". Context: ${ctx}. Return JSON {"interpretation":"","missing":[""],"constraints":[""],"nextStep":"","objective":"","risks":[""],"unknowns":[""],"steps":[{"title":"","needsApproval":true}],"options":[{"name":"","consequences":"","risks":"","alternative":""}],"verifyFirst":[""],"expected":"","risk":"low|medium|high","confidence":0.0}`,route.role,trace);
  const floor=RISKY.test(text)?'high':WATCH.test(text)?'medium':'low',ord={low:0,medium:1,high:2},list=v=>(Array.isArray(v)?v:[]).map(String).slice(0,8);
  // The AI may raise the risk level but can never lower it below the rule-based safety floor.
  if(a&&Array.isArray(a.steps)&&Array.isArray(a.options)&&a.options.length&&['low','medium','high'].includes(a.risk))return{risk:ord[a.risk]>=ord[floor]?a.risk:floor,interpretation:String(a.interpretation||'You want to: '+text),missing:list(a.missing),constraints:list(a.constraints),risks:list(a.risks),unknowns:list(a.unknowns),verifyFirst:list(a.verifyFirst),
   steps:a.steps.slice(0,8).map(x=>({title:String((x&&x.title)||'Step'),needsApproval:!!(x&&x.needsApproval)})),options:a.options.slice(0,4).map(o=>({name:String((o&&o.name)||''),consequences:String((o&&o.consequences)||''),risks:String((o&&o.risks)||''),alternative:String((o&&o.alternative)||'')})),
-  nextStep:String(a.nextStep||''),objective:String(a.objective||text),expected:String(a.expected||''),confidence:Math.min(1,Math.max(0,+a.confidence||.5)),source:'ai',trace};
+  nextStep:String(a.nextStep||''),objective:String(a.objective||text),expected:String(a.expected||''),confidence:Math.min(1,Math.max(0,+a.confidence||.5)),source:'ai',trace,route};
  const risk=RISKY.test(text)?'high':WATCH.test(text)||text.length>120?'medium':'low',missing=[],constraints=[];
  if(!/\b(by|before|until|deadline|today|tomorrow|week|month|\d{4})\b/i.test(text))missing.push('Deadline or timing');
  if(!/\b(so that|in order to|goal|success|result|measure)\b/i.test(text))missing.push('What success looks like');
@@ -59,7 +60,7 @@ async function plan(text,ctx){const trace=[];
  steps:[{title:'Clarify scope',needsApproval:false},{title:'Read the pages you approve',needsApproval:true},{title:'Report findings with verified quotes',needsApproval:false}],
  options:[{name:'Proceed as planned',consequences:'Fastest path to the goal',risks:'Hidden assumptions surface late',alternative:'Start with a smaller pilot'},{name:'Pilot first',consequences:'Slower, but limits damage if wrong',risks:'The pilot may not represent the full case',alternative:'Proceed once evidence is checked'},{name:'Gather evidence first',consequences:'A better informed decision, with delay',risks:'Sources may be incomplete',alternative:'Ask a colleague to review the plan'}],
  verifyFirst:['The sources you rely on (quotes are checked against the page)','Who is affected if this goes wrong','Whether the action can be undone'],
- expected:'An evidence-backed report where every quote is checked against the page',risk,confidence:.55,source:'local',trace}}
+ expected:'An evidence-backed report where every quote is checked against the page',risk,confidence:.55,source:'local',trace,route}}
 const PRIVATE=/^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1|f[cd])/i,norm=s=>String(s).replace(/\s+/g,' ').trim();
 async function pageText(u,hops=0){const url=new URL(u);if(url.protocol!=='https:')throw Error('Only https addresses are allowed');
  for(const{address}of await dns.lookup(url.hostname,{all:true}))if(PRIVATE.test(address))throw Error('Private network addresses are blocked');
@@ -76,7 +77,10 @@ const readPages=(c,urls)=>Promise.all(urls.slice(0,3).map(async u=>{try{const si
 // Data minimisation: optionally delete cases older than OCTO_RETENTION_DAYS. The ledger is kept as the audit record.
 function purge(){const d=+process.env.OCTO_RETENTION_DAYS;if(!d)return;const cut=new Date(Date.now()-d*864e5).toISOString(),old=db.cases.filter(c=>c.created<cut);if(!old.length)return;
  for(const c of old)sql.prepare('DELETE FROM cases WHERE id=?').run(c.id);db.cases=db.cases.filter(c=>c.created>=cut);log('retention_purge',{removed:old.length,days:d})}
-purge();setInterval(purge,864e5).unref();setInterval(()=>RL.clear(),6e4).unref();
+purge();setInterval(purge,864e5).unref();setInterval(()=>sql.prepare('DELETE FROM idem WHERE ts<?').run(new Date(Date.now()-6048e5).toISOString()),864e5).unref();setInterval(()=>RL.clear(),6e4).unref();
+const OPS={t0:Date.now(),req:0,err:0,ms:0},LBL={intent:'Request received, recommendation made',clarify:'Details added, plan updated',decision:'Approval decision',execute:'Action executed (sources read)',reverify:'Independent re-verification',email_sent:'Email sent',outcome:'Outcome reported',share:'Share link created',alert_received:'Real alert received',alert_test:'Test alert received'};
+function routeFor(text){let r;if(/\b(code|script|bug|function|regex|sql|repo|compile|debug|stack trace|javascript|python)\b/i.test(text))r={role:'coding',reason:'the goal is about code'};
+ else if(RISKY.test(text)||WATCH.test(text)||text.length>120)r={role:'reasoning',reason:'the goal is risky or complex, so the strongest model is used'};else r={role:'language',reason:'a simple, low-risk goal, so the faster model is used'};r.model=MODEL[r.role]||'(local planner)';return r}
 const mailUse={ok:0},LOCKED=process.env.COOKIE_SECURE==='1'||process.env.OCTO_REQUIRE_OWNER==='1';
 // One real call to the AI service and the email service. Runs on demand (Proof tab) and once at startup, so the Proof tab shows the truth.
 async function selfCheck(){const o={},tr=[];
@@ -125,7 +129,7 @@ http.createServer(async(req,res)=>{try{
  res.setHeader('x-content-type-options','nosniff');res.setHeader('x-frame-options','DENY');res.setHeader('referrer-policy','no-referrer');if(secure(req))res.setHeader('strict-transport-security','max-age=31536000; includeSubDomains');
  res.setHeader('content-security-policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
  if(p==='/healthz')return send(res,200,{ok:true});
- const t0=Date.now();res.on('finish',()=>console.log(JSON.stringify({m,p:p.replace(/[a-f0-9-]{32,}/g,':id'),s:res.statusCode,ms:Date.now()-t0})));
+ const t0=Date.now();res.on('finish',()=>{OPS.req++;OPS.ms+=Date.now()-t0;if(res.statusCode>=500)OPS.err++;console.log(JSON.stringify({m,p:p.replace(/[a-f0-9-]{32,}/g,':id'),s:res.statusCode,ms:Date.now()-t0}))});
  const gip=ipOf(req),gb=RL.get(gip)||{n:0,t:Date.now()};gb.n++;RL.set(gip,gb);if(gb.n>600)return send(res,429,{error:'Too many requests. Slow down.'});
  if(x=p.match(/^\/s\/([a-f0-9]{32})$/)){const c=db.cases.find(k=>k.share&&k.share.token===x[1]&&new Date(k.share.expires)>new Date());
   if(!c){res.writeHead(404,{'content-type':'text/plain'});return res.end('This link has expired or does not exist.')}
@@ -156,10 +160,12 @@ http.createServer(async(req,res)=>{try{
  if(p==='/api/team/revoke'&&m==='POST'){if(!me||me.role!=='owner')return send(res,403,{error:'Only the owner can revoke access.'});const t=db.members.find(k=>k.id===b.id);if(!t||t.id===me.id)return send(res,400,{error:'Choose another member.'});db.members=db.members.filter(k=>k.id!==t.id);db.sessions=db.sessions.filter(s=>s.mid!==t.id);sql.prepare('DELETE FROM members WHERE id=?').run(t.id);sql.prepare('DELETE FROM sessions WHERE mid=?').run(t.id);log('team_revoke',{by:me.name,member:t.name});return send(res,200,{ok:true})}
  if(p==='/api/team/invite'&&m==='POST'){if(!me||me.role!=='owner')return send(res,403,{error:'Only the owner can invite people.'});const n=String(b.name||'').trim().slice(0,40);if(!n)return send(res,400,{error:'Enter a name.'});const rl=['approver','viewer'].includes(b.role)?b.role:'approver';
   const k=addMember(n,rl);log('team_invite',{by:me.name,member:n,role:rl});return send(res,200,{key:k})}
+ if(m==='GET'&&(x=p.match(/^\/api\/cases\/([\w-]+)\/timeline$/))){const c=db.cases.find(k=>k.id===x[1]);if(!c)return send(res,404,{error:'No such case'});
+  return send(res,200,{chain:verify(),events:db.ledger.filter(e=>e.detail&&e.detail.case===c.id).map(e=>({i:e.i,ts:e.ts,type:e.type,label:LBL[e.type]||e.type,by:e.detail.by||'',hash:e.hash.slice(0,12),note:e.type==='decision'?e.detail.decision+' ('+e.detail.yes+' of '+e.detail.need+' approvals)':e.type==='execute'?(e.detail.pages||[]).length+' source(s)':e.type==='intent'?'risk '+e.detail.risk+', planned by '+e.detail.source:e.type==='reverify'?(e.detail.results||[]).join('; '):''}))})}
  if(m==='GET'&&(x=p.match(/^\/api\/cases\/([\w-]+)\/pdf$/))){const c=db.cases.find(k=>k.id===x[1]);if(!c)return send(res,404,{error:'No such case'});
   const L=[c.text,'Status: '+c.status+'   Risk: '+c.plan.risk,'Created: '+c.created,'','Understood: '+(c.plan.interpretation||''),'Expected: '+c.plan.expected,'','Steps:',...c.plan.steps.map(s=>'- '+s.title),'','Risks: '+(c.plan.risks||[]).join('; '),'Missing: '+(c.plan.missing||[]).join('; '),'','Approvals:',...(c.approvals||[]).map(a=>`- ${a.name}: ${a.decision} (${a.ts})`)];
   for(const e of c.evidence||[]){L.push('','Source: '+e.url+(e.simulated?' (SIMULATED)':''),e.sha256?'sha256 '+e.sha256:'Error: '+e.error);for(const f of e.findings||[])L.push('  ['+(f.verified?'verified':'UNVERIFIED')+'] '+f.quote)}
-  if(c.metrics)L.push('','Evidence score: '+c.metrics.score+'%');if(c.outcome)L.push('','Outcome: '+c.outcome);L.push('','Ledger head: '+(db.ledger.at(-1)||{}).hash);
+  if(c.metrics)L.push('','Evidence score: '+c.metrics.score+'%');L.push('','Reality ledger:',...db.ledger.filter(e=>e.detail&&e.detail.case===c.id).map(e=>'#'+e.i+' '+e.ts+' '+(LBL[e.type]||e.type)+' '+e.hash.slice(0,12)));if(c.outcome)L.push('','Outcome: '+c.outcome);L.push('','Ledger head: '+(db.ledger.at(-1)||{}).hash);
   res.writeHead(200,{'content-type':'application/pdf','content-disposition':'attachment; filename="case.pdf"'});return res.end(pdf(L))}
  if(m==='GET'&&p==='/api/state')return send(res,200,{cases:db.cases,memory:db.memory,ai:!!AI_KEY});
  if(m==='GET'&&p==='/api/proof'){const v=verify(),ai=!!AI_KEY,mail=!!(process.env.RESEND_API_KEY||process.env.BREVO_API_KEY),team=db.members.length>0,it=(label,name,evidence)=>({label,name,evidence});
@@ -168,6 +174,7 @@ http.createServer(async(req,res)=>{try{
   it('working','Quote verification','Every quote is checked in code against the fetched page, and the page is fingerprinted with SHA-256.'),
   it('working','Database and sessions','SQLite storage. The database itself refuses to edit or delete ledger rows. Sign-in uses HttpOnly cookie sessions with CSRF checks.'),
   it('working','Backups, retention, request limits','The owner can download a consistent backup. OCTO_RETENTION_DAYS auto-deletes old cases. Requests are rate-limited per address.'),
+  it('working','Operational evidence (this server since it started)',`Up ${Math.round((Date.now()-OPS.t0)/6e4)} min. ${OPS.req} requests, ${OPS.err} server errors, average ${OPS.req?Math.round(OPS.ms/OPS.req):0} ms. AI calls today: ${aiUse.n}. A restart resets these numbers.`),
   it('working','Web safety','https only, private network addresses blocked, redirects re-checked.'),
   it(team?'working':'demo','Role-based access and revocation',team?'Owner, approver and viewer roles are enforced by the server. Access can be revoked.':'Not switched on yet. Create the owner in the Team tab.'),
   it(KEY?'working':'demo','Encryption at rest',KEY?'AES-256-GCM on the data file.':'Not switched on. Set OCTO_DATA_KEY.'),
@@ -182,14 +189,21 @@ http.createServer(async(req,res)=>{try{
  if(m==='POST'&&p==='/api/alerts/test'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can send a test alert.'});
   const[code,out]=await ingestAlert({title:'Test alert: checkout page is slow',message:'This is a test alert sent from the Proof tab. Response time for the checkout page rose above two seconds for ten minutes.',severity:'medium',source:'manual-test'},true);return send(res,code,out)}
  if(m==='POST'&&p==='/api/diagnostics'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can run service checks.'});return send(res,200,await selfCheck())}
+ if(m==='GET'&&p==='/api/recall'){const u=new URL(req.url,'http://x'),q=(u.searchParams.get('q')||'').toLowerCase().split(/\W+/).filter(w=>w.length>2),pr=(u.searchParams.get('project')||'').toLowerCase();
+  const items=[...db.memory.map(m=>({kind:'memory',id:m.id,project:m.project||'',ts:m.created,text:m.text})),...db.cases.map(c=>({kind:'case',id:c.id,project:c.project||'',ts:c.created,status:c.status,text:c.text+(c.outcome?' | Outcome: '+c.outcome:'')+(c.evidence||[]).flatMap(e=>(e.findings||[]).filter(f=>f.verified).map(f=>' | Verified quote: '+f.quote)).join('')}))];
+  return send(res,200,{note:'Stored items only, shown exactly as saved. Nothing here is generated.',results:items.filter(i=>(!pr||i.project.toLowerCase()===pr)&&(!q.length||q.some(w=>i.text.toLowerCase().includes(w)||i.project.toLowerCase().includes(w)))).slice(0,20)})}
  if(m==='GET'&&p==='/api/ledger')return send(res,200,db.ledger);
  if(m==='GET'&&p==='/api/verify')return send(res,200,verify());
  if(m==='GET'&&p==='/api/export')return send(res,200,{...db,members:db.members.map(k=>({id:k.id,name:k.name,role:k.role}))});
  if(m==='POST'&&p==='/api/erase'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can erase data.'});if(b.confirm!=='ERASE')return send(res,400,{error:'Type ERASE to confirm.'});for(const t of['cases','memory','members','sessions'])sql.exec('DELETE FROM '+t);db.cases=[];db.memory=[];db.members=[];db.sessions=[];log('erase',{by:me&&me.name});return send(res,200,{ok:true})}
- if(m==='POST'&&p==='/api/intent'){const t=String(b.text||'').trim();if(t.length<5||t.length>220)return send(res,400,{error:'Describe your goal in 5 to 220 characters.'});
-  const c={id:crypto.randomUUID(),text:t,created:new Date().toISOString(),status:'planned',plan:await plan(t,b.useMemory===false?'none':ctxPack())};
-  db.cases.unshift(c);Q.cases.run(c.id,seal(c));log('intent',{by:me&&me.name,case:c.id,risk:c.plan.risk,source:c.plan.source});return send(res,200,c)}
- if(x=p.match(/^\/api\/cases\/([\w-]+)\/(decide|execute|outcome|share|email|clarify)$/)){const c=db.cases.find(k=>k.id===x[1]);if(!c||m!=='POST')return send(res,404,{error:'No such case'});const sv=()=>Q.cases.run(c.id,seal(c));
+ if(m==='POST'&&p==='/api/intent'){const ik=b.idem?'i:'+String(b.idem).slice(0,64):'',hit=ik&&idemGet(ik);if(hit)return send(res,200,hit);const t=String(b.text||'').trim();if(t.length<5||t.length>220)return send(res,400,{error:'Describe your goal in 5 to 220 characters.'});
+  const c={id:crypto.randomUUID(),text:t,created:new Date().toISOString(),status:'planned',project:String(b.project||'').trim().slice(0,60),plan:await plan(t,b.useMemory===false?'none':ctxPack())};
+  db.cases.unshift(c);Q.cases.run(c.id,seal(c));log('intent',{by:me&&me.name,case:c.id,risk:c.plan.risk,source:c.plan.source});if(ik)idemPut(ik,c);return send(res,200,c)}
+ if(x=p.match(/^\/api\/cases\/([\w-]+)\/(decide|execute|outcome|share|email|clarify|reverify)$/)){const c=db.cases.find(k=>k.id===x[1]);if(!c||m!=='POST')return send(res,404,{error:'No such case'});const sv=()=>Q.cases.run(c.id,seal(c));
+  if(x[2]==='reverify'){if(!['executed','closed'].includes(c.status)||!c.evidence)return send(res,409,{error:'Nothing to re-verify yet.'});
+   const out=await Promise.all(c.evidence.map(async e=>{if(e.error||e.simulated||e.realAlert)return{url:e.url,status:e.simulated?'simulated source: not re-checkable':e.realAlert?'alert text is stored exactly as received':'the earlier read failed'};
+    try{const{text,hash}=await pageText(e.url),q=e.findings||[],still=q.filter(f=>norm(text).includes(norm(f.quote))).length;return{url:e.url,status:hash===e.sha256?'page identical to when it was read':still===q.length?'page changed, all quotes still present':'page changed, '+(q.length-still)+' of '+q.length+' quotes no longer found'}}catch(er){return{url:e.url,status:'could not re-fetch: '+er.message}}}));
+   c.reverify={at:new Date().toISOString(),results:out};sv();log('reverify',{by:me&&me.name,case:c.id,results:out.map(o=>o.status)});return send(res,200,c)}
   if(x[2]==='clarify'){if(c.status!=='planned')return send(res,409,{error:'Details can only be added before a decision.'});const d=String(b.details||'').trim().slice(0,400);if(!d)return send(res,400,{error:'Add the missing details first.'});
    c.details=((c.details||'')+' '+d).trim();c.plan=await plan(c.text+'. Details: '+c.details,ctxPack());c.approvals=[];sv();log('clarify',{by:me&&me.name,case:c.id,risk:c.plan.risk});return send(res,200,c)}
   if(x[2]==='email'){if(!['approved','executed','closed'].includes(c.status))return send(res,403,{error:'Approve the case before sending email.'});
@@ -201,7 +215,7 @@ http.createServer(async(req,res)=>{try{
    const r=process.env.BREVO_API_KEY?await fetch((process.env.BREVO_BASE_URL||'https://api.brevo.com')+'/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'content-type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({sender:{...(fm[1]?{name:fm[1]}:{}),email:fm[2]},to:to.map(e=>({email:e})),subject,textContent:text})})
     :await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({from,to,subject,text})});
    const j=await r.json().catch(()=>({}));if(!r.ok)return send(res,502,{error:'The email provider refused it: '+(j.message||r.status)});mailUse.ok=Date.now();
-   c.emails=(c.emails||[]).concat({to,subject,id:j.id||j.messageId,ts:new Date().toISOString()});sv();log('email_sent',{by:me&&me.name,case:c.id,to,subject,id:j.id||j.messageId});return send(res,200,c)}
+   c.emails=(c.emails||[]).concat({to,subject,id:j.id||j.messageId,status:'accepted by the provider; delivery not confirmed',ts:new Date().toISOString()});sv();log('email_sent',{by:me&&me.name,case:c.id,to,subject,id:j.id||j.messageId});return send(res,200,c)}
   if(x[2]==='share'){c.share={token:crypto.randomBytes(16).toString('hex'),expires:new Date(Date.now()+864e5).toISOString()};sv();log('share',{by:me&&me.name,case:c.id,expires:c.share.expires});return send(res,200,c)}
   if(x[2]==='decide'){if(c.status!=='planned')return send(res,409,{error:'This case already has a decision.'});
    if(!['approve','reject'].includes(b.decision))return send(res,400,{error:'Decision must be approve or reject.'});
@@ -216,8 +230,8 @@ http.createServer(async(req,res)=>{try{
    c.evidence=await readPages(c,urls);c.metrics=metrics(c);c.status='executed';sv();log('execute',{by:me&&me.name,case:c.id,pages:c.evidence.map(e=>({url:e.url,sha256:e.sha256||null}))});return send(res,200,c)}
   if(!['approved','executed'].includes(c.status))return send(res,409,{error:'Approve the case before recording an outcome.'});
   c.outcome=String(b.reported||'').slice(0,500);c.status='closed';sv();log('outcome',{by:me&&me.name,case:c.id});return send(res,200,c)}
- if(m==='POST'&&p==='/api/memory'){const t=String(b.text||'').trim().slice(0,300);if(!t)return send(res,400,{error:'Memory text is empty.'});
-  const it={id:crypto.randomUUID(),text:t,created:new Date().toISOString()};db.memory.push(it);Q.memory.run(it.id,seal(it));log('memory_add',{by:me&&me.name,id:it.id});return send(res,200,it)}
+ if(m==='POST'&&p==='/api/memory'){const ik=b.idem?'m:'+String(b.idem).slice(0,64):'',hit=ik&&idemGet(ik);if(hit)return send(res,200,hit);const t=String(b.text||'').trim().slice(0,300);if(!t)return send(res,400,{error:'Memory text is empty.'});
+  const it={id:crypto.randomUUID(),text:t,project:String(b.project||'').trim().slice(0,60),created:new Date().toISOString()};db.memory.push(it);Q.memory.run(it.id,seal(it));log('memory_add',{by:me&&me.name,id:it.id});if(ik)idemPut(ik,it);return send(res,200,it)}
  if(m==='DELETE'&&(x=p.match(/^\/api\/memory\/([\w-]+)$/))){db.memory=db.memory.filter(k=>k.id!==x[1]);sql.prepare('DELETE FROM memory WHERE id=?').run(x[1]);log('memory_delete',{by:me&&me.name,id:x[1]});return send(res,200,{ok:true})}
  send(res,404,{error:'Not found'})}catch(e){send(res,500,{error:e.message})}}).listen(PORT,()=>console.log('Hybrid Octopus OS running at http://localhost:'+PORT));
 for(const sg of['SIGTERM','SIGINT'])process.on(sg,()=>{try{sql.close()}catch{}process.exit(0)});

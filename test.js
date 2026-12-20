@@ -79,6 +79,17 @@ const ac=(await api('GET','/state')).j.cases.find(c=>c.id===a1.case);assert.ok(a
 assert.equal((await api('POST',`/cases/${ac.id}/execute`,{urls:['alert://'+ac.id]})).s,403,'no action before approval');
 await api('POST',`/cases/${ac.id}/decide`,{decision:'approve'});const ae=(await api('POST',`/cases/${ac.id}/execute`,{urls:['alert://'+ac.id]})).j;assert.equal(ae.metrics.score,100);assert.equal(ae.evidence[0].simulated,false);
 assert.equal(await alertLabel(),'working','proof turns working after a real alert');
+const i1=await api('POST','/intent',{text:'Compare two note taking apps',idem:'k1',project:'Alpha'}),i2=await api('POST','/intent',{text:'Compare two note taking apps',idem:'k1',project:'Alpha'});assert.equal(i1.j.id,i2.j.id,'a replayed offline request is not duplicated');
+const m1=await api('POST','/memory',{text:'Supplier Acme ships on Fridays',project:'Alpha',idem:'m1'}),m2=await api('POST','/memory',{text:'Supplier Acme ships on Fridays',project:'Alpha',idem:'m1'});assert.equal(m1.j.id,m2.j.id);
+assert.equal((await api('GET','/state')).j.memory.filter(x=>x.text.includes('Acme')).length,1);
+assert.equal((await api('GET','/recall?q=Acme')).j.results.length,1);assert.equal((await api('GET','/recall?q=zebra')).j.results.length,0,'recall never invents');
+const tl=(await api('GET',`/cases/${ac.id}/timeline`)).j;assert.deepEqual(tl.events.map(e=>e.type).slice(0,3),['alert_received','decision','execute']);assert.ok(tl.chain.ok,'reality ledger is in order and intact');
+assert.match((await api('POST',`/cases/${ac.id}/reverify`,{})).j.reverify.results[0].status,/stored exactly as received/);
+const mp5=mp+1204,seen5=[],mock5=http.createServer((q,r)=>{let d='';q.on('data',c=>d+=c);q.on('end',()=>{seen5.push(JSON.parse(d).model);r.writeHead(200,{'content-type':'application/json'});r.end(JSON.stringify({content:[{type:'text',text:JSON.stringify({interpretation:'i',missing:[],constraints:[],nextStep:'n',objective:'o',risks:[],unknowns:[],steps:[{title:'s',needsApproval:true}],options:[1,2,3].map(i=>({name:'o'+i,consequences:'c',risks:'r',alternative:'a'})),verifyFirst:['v'],expected:'e',risk:'low',confidence:.7})}]}))})});await new Promise(r=>mock5.listen(mp5,r));
+await stop(s);db=path.join(os.tmpdir(),'oct9-'+Date.now()+'.sqlite');s=await start({ANTHROPIC_API_KEY:'k',ANTHROPIC_BASE_URL:`http://localhost:${mp5}`,OCTO_MODEL_REASONING:'big',OCTO_MODEL_LANGUAGE:'small',OCTO_MODEL_CODING:'coder',OCTO_MODEL_FALLBACK:'small'});
+const rt=async t=>(await api('POST','/intent',{text:t})).j.plan.route;
+assert.equal((await rt('Fix the bug in my python script')).model,'coder');assert.equal((await rt('Wire money to the supplier')).model,'big');assert.equal((await rt('Compare two note taking apps')).model,'small');
+assert.deepEqual(seen5,['coder','big','small'],'different jobs go to different models');mock5.close();
 await stop(s);db=path.join(os.tmpdir(),'oct6-'+Date.now()+'.sqlite');s=await start({COOKIE_SECURE:'1',OCTO_SETUP_CODE:'abc',ANTHROPIC_API_KEY:''});
 assert.equal((await api('GET','/state')).s,403,'hosted mode is locked until the owner exists');const tm=(await api('GET','/team')).j;assert.ok(tm.locked&&tm.needCode);
 assert.equal((await api('POST','/team/setup',{name:'Zed'})).s,403,'setup code required');assert.equal((await api('POST','/team/setup',{name:'Zed',code:'abc'})).s,200);

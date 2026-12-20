@@ -19,6 +19,15 @@ No `npm install` is needed: the app has no dependencies. It works with no keys a
 ## What works
 Eight-stage flow (intention, understanding, orchestration, decision, approval, action, verification, learning). Understanding finds missing information and constraints. Decision support lists options, consequences, risks and alternatives. Server-enforced approval gate, with two-person approval for high-risk plans in a team. Reads up to 3 https pages (SSRF-safe, SHA-256 fingerprints, quotes checked in code, evidence score). Hash-chained ledger in a database that refuses edits. Roles (owner, approver, viewer), instant revocation, cookie sessions. Email after approval. PDF export, backups, share links, memory you control, auto-delete of old cases. Languages: English, French, Spanish, Portuguese (interface labels). Offline reading of cached cases. Proof tab and investor demo (simulated alert, real verification).
 
+## Added after an outside review (six tests)
+1. **Orchestration:** each goal is routed to a model by its kind (code, risky or complex, simple) and the route and reason are shown on the case.
+2. **Memory:** notes and cases can carry a project name. Recall searches what was stored and shows it exactly as saved; it never generates text.
+3. **Human approval:** unchanged and enforced by the server.
+4. **Execution and verification:** after reading sources you can re-check them later; email shows "accepted by the provider; delivery not confirmed".
+5. **Reality ledger:** each case shows request, recommendation, approval, action, verification and outcome in order with hash fingerprints and a chain check. It is also in the PDF.
+6. **Offline continuity:** cached cases can be read offline. New goals and notes made offline are saved on the device and sent when you reconnect, with replay protection so nothing is duplicated. Approvals and actions are deliberately not allowed offline.
+The Proof tab also shows measured operational numbers for the running server. Security audit, load testing and independent review are not done.
+
 ## Live AI (optional)
 - **Free:** set `OCTO_AI_PROVIDER=openai`, `OCTO_AI_API_KEY`, `OCTO_AI_BASE_URL`, `OCTO_AI_MODEL` for Groq, Google Gemini, OpenRouter or Ollama. See DEPLOY.md.
 - **Paid:** set `ANTHROPIC_API_KEY`.
