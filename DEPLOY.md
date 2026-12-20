@@ -26,6 +26,7 @@ The app works fully with no key at all (built-in planner, free). To add live AI 
 Model names change often: Groq retired llama-3.1-8b-instant on 16 August 2026 and recommends openai/gpt-oss-20b (or openai/gpt-oss-120b). If a model name stops working, the Proof tab's Run service checks lists the names your key can use.
 Get keys: console.groq.com/keys, aistudio.google.com/apikey, openrouter.ai/keys. As of the sources I found (2026), Groq, Google AI Studio and OpenRouter free tiers need no credit card, with limits of roughly 30 requests per minute on Groq's small model and 50 per day on OpenRouter's free models. Limits change often, so check each site. Free tiers can use your prompts to improve their models: do not put confidential data through them. Small free models write weaker plans than Claude: run `npm run eval` to measure.
 Then restart and use Proof tab, Run service checks.
+**Different models per job (proves routing):** on Groq set `OCTO_MODEL_REASONING` = `openai/gpt-oss-120b`, `OCTO_MODEL_LANGUAGE` = `openai/gpt-oss-20b`, `OCTO_MODEL_FALLBACK` = `openai/gpt-oss-20b`, keep `OCTO_AI_MODEL` = `openai/gpt-oss-20b`. Run service checks lists each model's result; the Proof tab turns "Model routing across different models" green when two or more have answered.
 
 ## Email without your own domain (Gmail address)
 Gmail SMTP does not work on Render's free plan: Render blocks SMTP ports 25, 465 and 587 there (paid plans allow 465 and 587). Use an email service's web API instead:

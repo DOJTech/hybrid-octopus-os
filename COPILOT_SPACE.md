@@ -16,3 +16,5 @@
 **P6 Accessibility and speed.** Audit public/index.html for WCAG 2.2 AA (focus order, contrast, aria-live errors, keyboard-only use). Add a Lighthouse CI check with a performance budget. Keep animations off for prefers-reduced-motion.
 
 **P7 Deployment.** Add a deploy workflow for a host with a persistent volume: HTTPS only, HSTS, a backup job for the data volume, structured logs without personal data, and a /healthz monitor.
+
+**P8 Refactor into modules.** server.js is one dense file. Split it into modules (storage, auth, ai, alerts, routes), keep every test in test.js passing unchanged, format with Prettier, and add comments explaining the safety rules (approval gate, risk floor, ledger).
