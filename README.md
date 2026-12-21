@@ -28,6 +28,9 @@ Eight-stage flow (intention, understanding, orchestration, decision, approval, a
 6. **Offline continuity:** cached cases can be read offline. New goals and notes made offline are saved on the device and sent when you reconnect, with replay protection so nothing is duplicated. Approvals and actions are deliberately not allowed offline.
 The Proof tab also shows measured operational numbers for the running server. Security audit, load testing and independent review are not done.
 
+## Phones, tablets and desktops
+The page adapts to any screen: a bottom tab bar and larger touch targets on phones, a wider layout on large screens, safe areas for notches, no hover effects on touch. To install it like an app: Android and desktop Chrome or Edge show an **Install app** button; on iPhone and iPad use Share, then Add to Home Screen. Test any device with Chrome: press F12, then the device icon (Ctrl+Shift+M).
+
 ## Live AI (optional)
 - **Free:** set `OCTO_AI_PROVIDER=openai`, `OCTO_AI_API_KEY`, `OCTO_AI_BASE_URL`, `OCTO_AI_MODEL` for Groq, Google Gemini, OpenRouter or Ollama. See DEPLOY.md.
 - **Paid:** set `ANTHROPIC_API_KEY`.
