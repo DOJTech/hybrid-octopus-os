@@ -105,10 +105,17 @@ await stop(s);db=path.join(os.tmpdir(),'oct11-'+Date.now()+'.sqlite');s=await st
 const B='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',dec32=x=>{let bits=0,v=0;const o=[];for(const c of x){v=(v<<5)|B.indexOf(c);bits+=5;if(bits>=8){o.push((v>>>(bits-8))&255);bits-=8;v&=(1<<bits)-1}}return Buffer.from(o)};
 const totp=(sec,at=Date.now())=>{const c=Buffer.alloc(8);c.writeBigUInt64BE(BigInt(Math.floor(at/30000)));const h=require('crypto').createHmac('sha1',dec32(sec)).update(c).digest(),o=h[19]&15;return String(((h[o]&127)<<24|h[o+1]<<16|h[o+2]<<8|h[o+3])%1e6).padStart(6,'0')};
 assert.equal(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',59000),'287082','TOTP matches the RFC 6238 test vector');
+assert.equal((await api('POST','/intent',{text:{toString:1}})).s,400,'odd input types are rejected, not crashed on');
+assert.equal((await fetch(`http://localhost:${port}/api/intent`,{method:'POST',headers:{'content-type':'application/json'},body:'null'})).status,400);
+assert.equal((await api('POST','/intent',{text:'x'.repeat(200000)})).s,413,'oversized requests get a clear answer');
+for(const batch of[['https://[::ffff:127.0.0.1]/','https://169.254.169.254/','https://localhost/'],['https://user:pw@example.com/','https://[fe80::1]/','https://100.64.0.1/']]){const sc=(await api('POST','/intent',{text:'Compare two note taking apps'})).j;await api('POST',`/cases/${sc.id}/decide`,{decision:'approve'});
+ const ev=(await api('POST',`/cases/${sc.id}/execute`,{urls:batch})).j.evidence;assert.ok(ev.every(e=>/Private network|username/.test(e.error||'')),'unsafe addresses are blocked: '+JSON.stringify(ev.map(e=>e.error)))}
+
 const ow=(await api('POST','/team/setup',{name:'Mia'})).j.key,ms=(await api('POST','/mfa/setup',{},ow)).j;assert.ok(ms.secret&&ms.uri.startsWith('otpauth://'));
 assert.equal((await api('POST','/mfa/enable',{code:'000000'},ow)).s,400,'wrong code rejected');assert.equal((await api('POST','/mfa/enable',{code:totp(ms.secret)},ow)).s,200);
 assert.equal((await api('GET','/state',null,ow)).s,401,'a two-step account cannot use the key header alone');
 const LG=b=>api('POST','/session',b);assert.equal((await LG({key:ow})).j.mfa,true);assert.equal((await LG({key:ow,code:'123456'})).s,401);assert.equal((await LG({key:ow,code:totp(ms.secret)})).s,200,'login works with a valid code');
+for(let i=0;i<5;i++)await LG({key:ow,code:'000000'});assert.equal((await LG({key:ow,code:totp(ms.secret)})).s,429,'an account is locked after repeated wrong codes');
 assert.equal((await fetch(`http://localhost:${port}/readyz`)).status,200);
 const gz=await fetch(`http://localhost:${port}/`,{headers:{'accept-encoding':'gzip'}});assert.equal(gz.headers.get('content-encoding'),'gzip','pages are compressed');
 await stop(s);db=path.join(os.tmpdir(),'rot-'+Date.now()+'.sqlite');s=await start({OCTO_DATA_KEY:'old-key-123'});await api('POST','/intent',{text:'Compare two note taking apps'});await api('POST','/memory',{text:'Rotate me'});await stop(s);

@@ -1,5 +1,5 @@
 const[nmaj,nmin]=process.versions.node.split('.').map(Number);if(nmaj<22||(nmaj===22&&nmin<13)){console.error('Hybrid Octopus OS needs Node 22.13 or newer. You have '+process.version+'. Install the LTS version from https://nodejs.org, then run "node server.js" again.');process.exit(1)}
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),dns=require('dns').promises,zlib=require('zlib');
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),dns=require('dns').promises,zlib=require('zlib'),net=require('net'),https=require('https');
 try{for(const l of fs.readFileSync(path.join(__dirname,'.env'),'utf8').split('\n')){const m=l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^["']|["']$/g,'')}}catch{}
 const PORT=process.env.PORT||3000,DB=process.env.DB_PATH||path.join(__dirname,'data','octopus.sqlite'),PUB=path.join(__dirname,'public');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex'),GENESIS='0'.repeat(64);
@@ -72,14 +72,22 @@ async function plan(text,ctx,lang){const trace=[],route=routeFor(text);
  options:[{name:'Proceed as planned',consequences:'Fastest path to the goal',risks:'Hidden assumptions surface late',alternative:'Start with a smaller pilot'},{name:'Pilot first',consequences:'Slower, but limits damage if wrong',risks:'The pilot may not represent the full case',alternative:'Proceed once evidence is checked'},{name:'Gather evidence first',consequences:'A better informed decision, with delay',risks:'Sources may be incomplete',alternative:'Ask a colleague to review the plan'}],
  verifyFirst:['The sources you rely on (quotes are checked against the page)','Who is affected if this goes wrong','Whether the action can be undone'],
  expected:'An evidence-backed report where every quote is checked against the page',risk,confidence:.55,source:'local',trace,route}}
-const PRIVATE=/^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|0\.|::1|f[cd])/i,norm=s=>String(s).replace(/\s+/g,' ').trim();
-async function pageText(u,hops=0){const url=new URL(u);if(url.protocol!=='https:')throw Error('Only https addresses are allowed');
- for(const{address}of await dns.lookup(url.hostname,{all:true}))if(PRIVATE.test(address))throw Error('Private network addresses are blocked');
- const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(8000)});
- if(r.status>=300&&r.status<400&&r.headers.get('location')){if(hops>=3)throw Error('Too many redirects');return pageText(new URL(r.headers.get('location'),u).href,hops+1)}
- const buf=Buffer.from(await r.arrayBuffer()).subarray(0,1e6);
- return{hash:sha(buf),text:norm(buf.toString('utf8').replace(/<(script|style)[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' '))}}
-const FAILS=new Map(),RL=new Map(),DEMO='Security alert 4471: a login to the finance admin account succeeded from a new country at 03:12. Multi-factor authentication was not requested for this session. Three password reset emails were sent in the previous hour. The account holder has not reported travelling. Recommended containment is to suspend the session, rotate credentials and review the last 24 hours of transfers.';
+const BL=new net.BlockList();for(const c of['10.0.0.0/8','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','0.0.0.0/8','100.64.0.0/10','192.0.0.0/24','198.18.0.0/15','224.0.0.0/4','240.0.0.0/4']){const[a,b]=c.split('/');BL.addSubnet(a,+b,'ipv4')}
+BL.addAddress('::','ipv6');BL.addAddress('::1','ipv6');for(const[a,b]of[['fc00::',7],['fe80::',10],['ff00::',8],['::ffff:0:0',96],['64:ff9b::',96],['2001:db8::',32]])BL.addSubnet(a,b,'ipv6');
+const isPrivate=a=>{const f=net.isIP(a);return !f||BL.check(a,f===6?'ipv6':'ipv4')},norm=s=>String(s).replace(/\s+/g,' ').trim();
+const S_=v=>typeof v==='string'?v:typeof v==='number'?String(v):'';
+const clean=o=>{if(Array.isArray(o))return o.map(clean);if(o&&typeof o==='object'){const r={};for(const k of Object.keys(o)){if(['toString','valueOf','toJSON','constructor','__proto__','prototype'].includes(k))continue;r[k]=clean(o[k])}return r}return o};
+// Fetches a page over https. The address is checked when the connection is made, so a name that later points to a private address (DNS rebinding) is still blocked.
+function safeGet(u){return new Promise((ok,fail)=>{const url=new URL(u);let done=false,tm;const fin=f=>v=>{if(!done){done=true;clearTimeout(tm);f(v)}},good=fin(ok),bad=fin(fail);
+ const rq=https.request(url,{method:'GET',headers:{'user-agent':'HybridOctopusOS/1.0',accept:'text/html,text/plain;q=0.9,*/*;q=0.5'},lookup:(host,o,cb)=>{dns.lookup(host,{all:true}).then(a=>{if(!a.length||a.some(x=>isPrivate(x.address)))return cb(Error('Private network addresses are blocked'));o&&o.all?cb(null,a):cb(null,a[0].address,a[0].family)},cb)}},r=>{
+  if(r.statusCode>=300&&r.statusCode<400&&r.headers.location){r.resume();return good({redirect:new URL(r.headers.location,u).href})}
+  const ch=[];let n=0;r.on('data',c=>{n+=c.length;if(n<=1e6)ch.push(c);else r.destroy()});r.on('end',()=>good({status:r.statusCode,buf:Buffer.concat(ch)}));r.on('close',()=>good({status:r.statusCode,buf:Buffer.concat(ch)}));r.on('error',bad)});
+ tm=setTimeout(()=>rq.destroy(Error('The page took too long to answer')),10000);rq.on('error',bad);rq.end()})}
+async function pageText(u,hops=0){const url=new URL(u);if(url.protocol!=='https:')throw Error('Only https addresses are allowed');if(url.username||url.password)throw Error('Addresses with a username or password are not allowed');
+ const h=url.hostname.replace(/^\[|\]$/g,'');if(net.isIP(h)&&isPrivate(h))throw Error('Private network addresses are blocked');
+ const r=await safeGet(u);if(r.redirect){if(hops>=3)throw Error('Too many redirects');return pageText(r.redirect,hops+1)}if(r.status>=400)throw Error('The page returned HTTP '+r.status);
+ return{hash:sha(r.buf),text:norm(r.buf.toString('utf8').replace(/<(script|style)[\s\S]*?<\/\1>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' '))}}
+const FAILS=new Map(),MF=new Map(),RL=new Map(),DEMO='Security alert 4471: a login to the finance admin account succeeded from a new country at 03:12. Multi-factor authentication was not requested for this session. Three password reset emails were sent in the previous hour. The account holder has not reported travelling. Recommended containment is to suspend the session, rotate credentials and review the last 24 hours of transfers.';
 const readPages=(c,urls)=>Promise.all(urls.slice(0,3).map(async u=>{try{const sim=u==='demo://security-alert',al=u==='alert://'+c.id&&c.alert?c:null,src=sim?DEMO:al?norm(al.alert.title+'. '+al.alert.message):null,{text,hash}=src!==null?{text:src,hash:sha(src)}:await pageText(u);
  let list=(await llm(`Goal: "${c.text}". From this page text return {"findings":[{"claim":"","quote":""}]} (max 3) with quotes copied EXACTLY from the page.\n<page>${text.slice(0,12000)}</page>`,'language'))?.findings;
  if(!Array.isArray(list)){const kw=c.text.toLowerCase().split(/\W+/).filter(w=>w.length>3);
@@ -100,7 +108,7 @@ const totp=(secret,t=Date.now())=>{const c=Buffer.alloc(8);c.writeBigUInt64BE(Bi
 const totpOk=(secret,code)=>[-1,0,1].some(d=>totp(secret,Date.now()+d*30000)===String(code||'').trim());
 const saveMember=m=>Q.members.run(m.id,seal({id:m.id,name:m.name,role:m.role,hash:m.hash,mfa:m.mfa}));
 // Warnings about risky production settings, shown at startup and on the Proof tab.
-function cfgWarn(){const w=[];if(!KEY)w.push('OCTO_DATA_KEY is not set, so data is not encrypted at rest');if(process.env.COOKIE_SECURE!=='1')w.push('COOKIE_SECURE is not 1');if(!process.env.OCTO_SETUP_CODE)w.push('OCTO_SETUP_CODE is not set, so the first visitor can claim the owner account');if(process.env.RENDER&&!process.env.DB_PATH)w.push('DB_PATH is not set, so on Render the database may be wiped on restart');return w}
+function cfgWarn(){const w=[];if(!KEY)w.push('OCTO_DATA_KEY is not set, so data is not encrypted at rest');if(process.env.COOKIE_SECURE!=='1')w.push('COOKIE_SECURE is not 1');if(!process.env.OCTO_SETUP_CODE)w.push('OCTO_SETUP_CODE is not set, so the first visitor can claim the owner account');if(process.env.RENDER&&process.env.TRUST_PROXY!=='1')w.push('TRUST_PROXY is not 1, so all visitors share one address for rate limits');if(process.env.RENDER&&!process.env.DB_PATH)w.push('DB_PATH is not set, so on Render the database may be wiped on restart');return w}
 // Automatic backups: a consistent copy every OCTO_BACKUP_HOURS, keeping the newest OCTO_BACKUP_KEEP (default 7).
 function autoBackup(){const hrs=+process.env.OCTO_BACKUP_HOURS;if(!hrs)return;const dir=path.join(path.dirname(DB),'backups');fs.mkdirSync(dir,{recursive:true});
  const run=()=>{try{const f=path.join(dir,'auto-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite');sql.exec(`VACUUM INTO '${f.replace(/'/g,"''")}'`);
@@ -156,7 +164,8 @@ function startSession(req,res,mem){const sid=crypto.randomBytes(32).toString('he
 const addMember=(n,role)=>{const k=crypto.randomBytes(24).toString('hex'),mm={id:crypto.randomUUID(),name:n,role,hash:sha(k)};db.members.push(mm);Q.members.run(mm.id,seal(mm));return k};
 const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const send=(res,code,o)=>{res.writeHead(code,{'content-type':'application/json'});res.end(JSON.stringify(o))};
-const body=req=>new Promise(r=>{let d='';req.on('data',c=>{d+=c;if(d.length>1e5)req.destroy()});req.on('end',()=>{try{r(JSON.parse(d||'{}'))}catch{r({})}})});
+const body=req=>new Promise(r=>{let d='',big=false,done=false;const fin=v=>{if(!done){done=true;r(v)}};req.on('data',c=>{if(big)return;d+=c;if(d.length>1e5){big=true;d='';fin({__tooBig:true})}});
+ req.on('end',()=>{if(big)return;try{const v=JSON.parse(d||'{}');fin(v&&typeof v==='object'&&!Array.isArray(v)?clean(v):{})}catch{fin({})}});req.on('error',()=>fin({}))});
 http.createServer(async(req,res)=>{try{
  const p=new URL(req.url,'http://x').pathname,m=req.method;let x;
  res.setHeader('x-content-type-options','nosniff');res.setHeader('x-frame-options','DENY');res.setHeader('referrer-policy','no-referrer');if(secure(req))res.setHeader('strict-transport-security','max-age=31536000; includeSubDomains');
@@ -174,6 +183,7 @@ http.createServer(async(req,res)=>{try{
   if(/\bgzip\b/.test(req.headers['accept-encoding']||'')&&ext!=='.png'){hd['content-encoding']='gzip';res.writeHead(200,hd);return fs.createReadStream(f).pipe(zlib.createGzip()).pipe(res)}
   res.writeHead(200,hd);return fs.createReadStream(f).pipe(res)}
  const b=m==='POST'?await body(req):{},key=req.headers['x-key'],sid=(/(?:^|;\s*)octo_sid=([a-f0-9]+)/.exec(req.headers.cookie||'')||[])[1];
+ if(b.__tooBig){res.setHeader('connection','close');return send(res,413,{error:'The request is too large.'})}
  let me=db.members.find(k=>key&&!k.mfa&&k.hash===sha(String(key))),sess=null;
  if(!me&&sid){sess=db.sessions.find(s=>s.h===sha(sid)&&new Date(s.exp)>new Date());me=sess&&db.members.find(k=>k.id===sess.mid);
   if(me&&m!=='GET'&&(req.headers['x-csrf']!==sess.csrf||(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)))return send(res,403,{error:'Security check failed. Reload the page.'})}
@@ -183,11 +193,13 @@ http.createServer(async(req,res)=>{try{
   if(!crypto.timingSafeEqual(h2(given),h2(tok))){fa.n++;FAILS.set(ka,fa);return send(res,403,{error:'Wrong alert token.'})}
   const a=normalizeAlert(b);if(!a.title)return send(res,400,{error:'The alert needs a title or message.'});const[code,out]=await ingestAlert(a,false);return send(res,code,out)}
  if(p==='/api/team'&&m==='GET')return send(res,200,{open:!db.members.length,locked:!db.members.length&&LOCKED,needCode:!!process.env.OCTO_SETUP_CODE,csrf:sess&&sess.csrf,me:me&&{id:me.id,name:me.name,role:me.role,mfa:!!me.mfa},members:me?db.members.map(k=>({id:k.id,name:k.name,role:k.role})):[]});
- if(p==='/api/team/setup'&&m==='POST'){if(db.members.length)return send(res,409,{error:'A team already exists.'});if(process.env.OCTO_SETUP_CODE&&b.code!==process.env.OCTO_SETUP_CODE)return send(res,403,{error:'Wrong setup code.'});const n=String(b.name||'').trim().slice(0,40);if(!n)return send(res,400,{error:'Enter your name.'});
+ if(p==='/api/team/setup'&&m==='POST'){if(db.members.length)return send(res,409,{error:'A team already exists.'});if(process.env.OCTO_SETUP_CODE&&b.code!==process.env.OCTO_SETUP_CODE)return send(res,403,{error:'Wrong setup code.'});const n=S_(b.name).trim().slice(0,40);if(!n)return send(res,400,{error:'Enter your name.'});
   const k=addMember(n,'owner');log('team_setup',{name:n});return send(res,200,{key:k,csrf:startSession(req,res,db.members.at(-1))})}
  if(p==='/api/session'&&m==='POST'){const ip0=ipOf(req),f0=FAILS.get(ip0)||{n:0,t:Date.now()};if(Date.now()-f0.t>6e5){f0.n=0;f0.t=Date.now()}if(f0.n>10)return send(res,429,{error:'Too many attempts. Try again in 10 minutes.'});
-  const mm=db.members.find(k=>k.hash===sha(String(b.key||'')));if(!mm){f0.n++;FAILS.set(ip0,f0);return send(res,401,{error:'That access key did not work.'})}
-  if(mm.mfa){if(!b.code)return send(res,401,{error:'Enter the 6-digit code from your authenticator app.',mfa:true});if(!totpOk(mm.mfa,b.code)){f0.n++;FAILS.set(ip0,f0);return send(res,401,{error:'That code did not work.',mfa:true})}}
+  const mm=db.members.find(k=>k.hash===sha(S_(b.key)));if(!mm){f0.n++;FAILS.set(ip0,f0);return send(res,401,{error:'That access key did not work.'})}
+  if(mm.mfa){const mf=MF.get(mm.id)||{n:0,t:Date.now()};if(Date.now()-mf.t>6e5){mf.n=0;mf.t=Date.now()}if(mf.n>=5)return send(res,429,{error:'Too many wrong codes for this account. Try again in 10 minutes.',mfa:true});
+   if(!b.code)return send(res,401,{error:'Enter the 6-digit code from your authenticator app.',mfa:true});
+   if(!totpOk(mm.mfa,b.code)){mf.n++;MF.set(mm.id,mf);f0.n++;FAILS.set(ip0,f0);return send(res,401,{error:'That code did not work.',mfa:true})}MF.delete(mm.id)}
   log('login',{member:mm.name});return send(res,200,{csrf:startSession(req,res,mm),me:{id:mm.id,name:mm.name,role:mm.role}})}
  if(p==='/api/session'&&m==='DELETE'){if(sess){db.sessions=db.sessions.filter(s=>s!==sess);sql.prepare('DELETE FROM sessions WHERE h=?').run(sess.h)}res.setHeader('set-cookie','octo_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return send(res,200,{ok:true})}
  if(!db.members.length&&LOCKED)return send(res,403,{error:'Create the owner on the Team tab first.'});
@@ -199,7 +211,7 @@ http.createServer(async(req,res)=>{try{
   if(p==='/api/mfa/disable'){if(!me.mfa||!totpOk(me.mfa,b.code))return send(res,400,{error:'Enter a valid current code to turn this off.'});delete me.mfa;saveMember(me);log('mfa_disabled',{by:me.name});return send(res,200,{ok:true})}}
  if(me&&me.role==='viewer'&&m!=='GET')return send(res,403,{error:'Viewers have read-only access.'});
  if(p==='/api/team/revoke'&&m==='POST'){if(!me||me.role!=='owner')return send(res,403,{error:'Only the owner can revoke access.'});const t=db.members.find(k=>k.id===b.id);if(!t||t.id===me.id)return send(res,400,{error:'Choose another member.'});db.members=db.members.filter(k=>k.id!==t.id);db.sessions=db.sessions.filter(s=>s.mid!==t.id);sql.prepare('DELETE FROM members WHERE id=?').run(t.id);sql.prepare('DELETE FROM sessions WHERE mid=?').run(t.id);log('team_revoke',{by:me.name,member:t.name});return send(res,200,{ok:true})}
- if(p==='/api/team/invite'&&m==='POST'){if(!me||me.role!=='owner')return send(res,403,{error:'Only the owner can invite people.'});const n=String(b.name||'').trim().slice(0,40);if(!n)return send(res,400,{error:'Enter a name.'});const rl=['approver','viewer'].includes(b.role)?b.role:'approver';
+ if(p==='/api/team/invite'&&m==='POST'){if(!me||me.role!=='owner')return send(res,403,{error:'Only the owner can invite people.'});const n=S_(b.name).trim().slice(0,40);if(!n)return send(res,400,{error:'Enter a name.'});const rl=['approver','viewer'].includes(b.role)?b.role:'approver';
   const k=addMember(n,rl);log('team_invite',{by:me.name,member:n,role:rl});return send(res,200,{key:k})}
  if(m==='GET'&&(x=p.match(/^\/api\/cases\/([\w-]+)\/timeline$/))){const c=db.cases.find(k=>k.id===x[1]);if(!c)return send(res,404,{error:'No such case'});
   return send(res,200,{chain:verify(),events:db.ledger.filter(e=>e.detail&&e.detail.case===c.id).map(e=>({i:e.i,ts:e.ts,type:e.type,label:LBL[e.type]||e.type,by:e.detail.by||'',hash:e.hash.slice(0,12),note:e.type==='decision'?e.detail.decision+' ('+e.detail.yes+' of '+e.detail.need+' approvals)':e.type==='execute'?(e.detail.pages||[]).length+' source(s)':e.type==='intent'?'risk '+e.detail.risk+', planned by '+e.detail.source:e.type==='reverify'?(e.detail.results||[]).join('; '):''}))})}
@@ -241,8 +253,8 @@ http.createServer(async(req,res)=>{try{
  if(m==='GET'&&p==='/api/verify')return send(res,200,verify());
  if(m==='GET'&&p==='/api/export')return send(res,200,{...db,members:db.members.map(k=>({id:k.id,name:k.name,role:k.role}))});
  if(m==='POST'&&p==='/api/erase'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can erase data.'});if(b.confirm!=='ERASE')return send(res,400,{error:'Type ERASE to confirm.'});for(const t of['cases','memory','members','sessions'])sql.exec('DELETE FROM '+t);db.cases=[];db.memory=[];db.members=[];db.sessions=[];log('erase',{by:me&&me.name});return send(res,200,{ok:true})}
- if(m==='POST'&&p==='/api/intent'){const ik=b.idem?'i:'+String(b.idem).slice(0,64):'',hit=ik&&idemGet(ik);if(hit)return send(res,200,hit);const t=String(b.text||'').trim();if(t.length<5||t.length>220)return send(res,400,{error:'Describe your goal in 5 to 220 characters.'});
-  const c={id:crypto.randomUUID(),text:t,created:new Date().toISOString(),status:'planned',project:String(b.project||'').trim().slice(0,60),plan:await plan(t,b.useMemory===false?'none':ctxPack(),String(b.lang||''))};
+ if(m==='POST'&&p==='/api/intent'){const ik=b.idem?'i:'+S_(b.idem).slice(0,64):'',hit=ik&&idemGet(ik);if(hit)return send(res,200,hit);const t=S_(b.text).trim();if(t.length<5||t.length>220)return send(res,400,{error:'Describe your goal in 5 to 220 characters.'});
+  const c={id:crypto.randomUUID(),text:t,created:new Date().toISOString(),status:'planned',project:S_(b.project).trim().slice(0,60),plan:await plan(t,b.useMemory===false?'none':ctxPack(),S_(b.lang))};
   db.cases.unshift(c);Q.cases.run(c.id,seal(c));log('intent',{by:me&&me.name,case:c.id,risk:c.plan.risk,source:c.plan.source});if(ik)idemPut(ik,c);return send(res,200,c)}
  if(x=p.match(/^\/api\/cases\/([\w-]+)\/(decide|execute|outcome|share|email|clarify|reverify|emailstatus)$/)){const c=db.cases.find(k=>k.id===x[1]);if(!c||m!=='POST')return send(res,404,{error:'No such case'});const sv=()=>Q.cases.run(c.id,seal(c));
   if(x[2]==='emailstatus'){if(!(c.emails||[]).length)return send(res,409,{error:'No email has been sent for this case yet.'});for(const e of c.emails)e.status=await emailStatus(e);sv();log('email_check',{by:me&&me.name,case:c.id});return send(res,200,c)}
@@ -250,13 +262,13 @@ http.createServer(async(req,res)=>{try{
    const out=await Promise.all(c.evidence.map(async e=>{if(e.error||e.simulated||e.realAlert)return{url:e.url,status:e.simulated?'simulated source: not re-checkable':e.realAlert?'alert text is stored exactly as received':'the earlier read failed'};
     try{const{text,hash}=await pageText(e.url),q=e.findings||[],still=q.filter(f=>norm(text).includes(norm(f.quote))).length;return{url:e.url,status:hash===e.sha256?'page identical to when it was read':still===q.length?'page changed, all quotes still present':'page changed, '+(q.length-still)+' of '+q.length+' quotes no longer found'}}catch(er){return{url:e.url,status:'could not re-fetch: '+er.message}}}));
    c.reverify={at:new Date().toISOString(),results:out};sv();log('reverify',{by:me&&me.name,case:c.id,results:out.map(o=>o.status)});return send(res,200,c)}
-  if(x[2]==='clarify'){if(c.status!=='planned')return send(res,409,{error:'Details can only be added before a decision.'});const d=String(b.details||'').trim().slice(0,400);if(!d)return send(res,400,{error:'Add the missing details first.'});
-   c.details=((c.details||'')+' '+d).trim();c.plan=await plan(c.text+'. Details: '+c.details,ctxPack(),String(b.lang||''));c.approvals=[];sv();log('clarify',{by:me&&me.name,case:c.id,risk:c.plan.risk});return send(res,200,c)}
+  if(x[2]==='clarify'){if(c.status!=='planned')return send(res,409,{error:'Details can only be added before a decision.'});const d=S_(b.details).trim().slice(0,400);if(!d)return send(res,400,{error:'Add the missing details first.'});
+   c.details=((c.details||'')+' '+d).trim();c.plan=await plan(c.text+'. Details: '+c.details,ctxPack(),S_(b.lang));c.approvals=[];sv();log('clarify',{by:me&&me.name,case:c.id,risk:c.plan.risk});return send(res,200,c)}
   if(x[2]==='email'){if(!['approved','executed','closed'].includes(c.status))return send(res,403,{error:'Approve the case before sending email.'});
-   const to=(Array.isArray(b.to)?b.to:String(b.to||'').split(/[,\s]+/)).filter(Boolean).slice(0,5);
+   const to=(Array.isArray(b.to)?b.to:S_(b.to).split(/[,\s]+/)).filter(Boolean).slice(0,5);
    if(!to.length||!to.every(a=>/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(a)))return send(res,400,{error:'Enter 1 to 5 valid email addresses.'});
    if(!process.env.RESEND_API_KEY&&!process.env.BREVO_API_KEY)return send(res,501,{error:'Email is not set up. Set BREVO_API_KEY (no domain needed) or RESEND_API_KEY, plus MAIL_FROM, then restart.'});
-   const subject=String(b.subject||c.text).slice(0,150),text=String(b.body||'').slice(0,5000);if(!text)return send(res,400,{error:'Write the message first.'});
+   const subject=(S_(b.subject)||c.text).slice(0,150),text=S_(b.body).slice(0,5000);if(!text)return send(res,400,{error:'Write the message first.'});
    const from=process.env.MAIL_FROM||'onboarding@resend.dev',fm=from.match(/^(.*?)\s*<([^>]+)>$/)||[0,'',from];
    const r=process.env.BREVO_API_KEY?await fetch((process.env.BREVO_BASE_URL||'https://api.brevo.com')+'/v3/smtp/email',{method:'POST',headers:{'api-key':process.env.BREVO_API_KEY,'content-type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({sender:{...(fm[1]?{name:fm[1]}:{}),email:fm[2]},to:to.map(e=>({email:e})),subject,textContent:text})})
     :await fetch('https://api.resend.com/emails',{method:'POST',headers:{authorization:'Bearer '+process.env.RESEND_API_KEY,'content-type':'application/json'},signal:AbortSignal.timeout(15000),body:JSON.stringify({from,to,subject,text})});
@@ -275,9 +287,9 @@ http.createServer(async(req,res)=>{try{
    const urls=(Array.isArray(b.urls)?b.urls:[]).filter(s=>typeof s==='string'&&s);if(!urls.length)return send(res,400,{error:'Add 1 to 3 https addresses.'});
    c.evidence=await readPages(c,urls);c.metrics=metrics(c);c.status='executed';sv();log('execute',{by:me&&me.name,case:c.id,pages:c.evidence.map(e=>({url:e.url,sha256:e.sha256||null}))});return send(res,200,c)}
   if(!['approved','executed'].includes(c.status))return send(res,409,{error:'Approve the case before recording an outcome.'});
-  c.outcome=String(b.reported||'').slice(0,500);c.status='closed';sv();log('outcome',{by:me&&me.name,case:c.id});return send(res,200,c)}
- if(m==='POST'&&p==='/api/memory'){const ik=b.idem?'m:'+String(b.idem).slice(0,64):'',hit=ik&&idemGet(ik);if(hit)return send(res,200,hit);const t=String(b.text||'').trim().slice(0,300);if(!t)return send(res,400,{error:'Memory text is empty.'});
-  const it={id:crypto.randomUUID(),text:t,project:String(b.project||'').trim().slice(0,60),created:new Date().toISOString()};db.memory.push(it);Q.memory.run(it.id,seal(it));log('memory_add',{by:me&&me.name,id:it.id});if(ik)idemPut(ik,it);return send(res,200,it)}
+  c.outcome=S_(b.reported).slice(0,500);c.status='closed';sv();log('outcome',{by:me&&me.name,case:c.id});return send(res,200,c)}
+ if(m==='POST'&&p==='/api/memory'){const ik=b.idem?'m:'+S_(b.idem).slice(0,64):'',hit=ik&&idemGet(ik);if(hit)return send(res,200,hit);const t=S_(b.text).trim().slice(0,300);if(!t)return send(res,400,{error:'Memory text is empty.'});
+  const it={id:crypto.randomUUID(),text:t,project:S_(b.project).trim().slice(0,60),created:new Date().toISOString()};db.memory.push(it);Q.memory.run(it.id,seal(it));log('memory_add',{by:me&&me.name,id:it.id});if(ik)idemPut(ik,it);return send(res,200,it)}
  if(m==='DELETE'&&(x=p.match(/^\/api\/memory\/([\w-]+)$/))){db.memory=db.memory.filter(k=>k.id!==x[1]);sql.prepare('DELETE FROM memory WHERE id=?').run(x[1]);log('memory_delete',{by:me&&me.name,id:x[1]});return send(res,200,{ok:true})}
  send(res,404,{error:'Not found'})}catch(e){send(res,500,{error:e.message})}}).listen(PORT,()=>console.log('Hybrid Octopus OS running at http://localhost:'+PORT));
 for(const sg of['SIGTERM','SIGINT'])process.on(sg,()=>{try{sql.close()}catch{}process.exit(0)});
