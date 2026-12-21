@@ -1,5 +1,5 @@
 const[nmaj,nmin]=process.versions.node.split('.').map(Number);if(nmaj<22||(nmaj===22&&nmin<13)){console.error('Hybrid Octopus OS needs Node 22.13 or newer. You have '+process.version+'. Install the LTS version from https://nodejs.org, then run "node server.js" again.');process.exit(1)}
-const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),dns=require('dns').promises;
+const http=require('http'),fs=require('fs'),path=require('path'),crypto=require('crypto'),dns=require('dns').promises,zlib=require('zlib');
 try{for(const l of fs.readFileSync(path.join(__dirname,'.env'),'utf8').split('\n')){const m=l.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*?)\s*$/);if(m&&!(m[1] in process.env))process.env[m[1]]=m[2].replace(/^["']|["']$/g,'')}}catch{}
 const PORT=process.env.PORT||3000,DB=process.env.DB_PATH||path.join(__dirname,'data','octopus.sqlite'),PUB=path.join(__dirname,'public');
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex'),GENESIS='0'.repeat(64);
@@ -92,6 +92,21 @@ purge();setInterval(purge,864e5).unref();setInterval(()=>sql.prepare('DELETE FRO
 const OPS={t0:Date.now(),req:0,err:0,ms:0},LBL={intent:'Request received, recommendation made',clarify:'Details added, plan updated',decision:'Approval decision',execute:'Action executed (sources read)',reverify:'Independent re-verification',email_sent:'Email sent',outcome:'Outcome reported',share:'Share link created',alert_received:'Real alert received',alert_test:'Test alert received'};
 function routeFor(text){let r;if(/\b(code|script|bug|function|regex|sql|repo|compile|debug|stack trace|javascript|python)\b/i.test(text))r={role:'coding',reason:'the goal is about code'};
  else if(RISKY.test(text)||WATCH.test(text)||text.length>120)r={role:'reasoning',reason:'the goal is risky or complex, so the strongest model is used'};else r={role:'language',reason:'a simple, low-risk goal, so the faster model is used'};r.model=MODEL[r.role]||'(local planner)';return r}
+// Two-step login (TOTP, RFC 6238) with an authenticator app.
+const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const b32enc=buf=>{let bits=0,v=0,o='';for(const b of buf){v=(v<<8)|b;bits+=8;while(bits>=5){o+=B32[(v>>>(bits-5))&31];bits-=5;v&=(1<<bits)-1}}if(bits>0)o+=B32[(v<<(5-bits))&31];return o};
+const b32dec=t=>{let bits=0,v=0;const o=[];for(const c of t.replace(/=+$/,'').toUpperCase()){const i=B32.indexOf(c);if(i<0)continue;v=(v<<5)|i;bits+=5;if(bits>=8){o.push((v>>>(bits-8))&255);bits-=8;v&=(1<<bits)-1}}return Buffer.from(o)};
+const totp=(secret,t=Date.now())=>{const c=Buffer.alloc(8);c.writeBigUInt64BE(BigInt(Math.floor(t/30000)));const h=crypto.createHmac('sha1',b32dec(secret)).update(c).digest(),o=h[19]&15;return String(((h[o]&127)<<24|h[o+1]<<16|h[o+2]<<8|h[o+3])%1e6).padStart(6,'0')};
+const totpOk=(secret,code)=>[-1,0,1].some(d=>totp(secret,Date.now()+d*30000)===String(code||'').trim());
+const saveMember=m=>Q.members.run(m.id,seal({id:m.id,name:m.name,role:m.role,hash:m.hash,mfa:m.mfa}));
+// Warnings about risky production settings, shown at startup and on the Proof tab.
+function cfgWarn(){const w=[];if(!KEY)w.push('OCTO_DATA_KEY is not set, so data is not encrypted at rest');if(process.env.COOKIE_SECURE!=='1')w.push('COOKIE_SECURE is not 1');if(!process.env.OCTO_SETUP_CODE)w.push('OCTO_SETUP_CODE is not set, so the first visitor can claim the owner account');if(process.env.RENDER&&!process.env.DB_PATH)w.push('DB_PATH is not set, so on Render the database may be wiped on restart');return w}
+// Automatic backups: a consistent copy every OCTO_BACKUP_HOURS, keeping the newest OCTO_BACKUP_KEEP (default 7).
+function autoBackup(){const hrs=+process.env.OCTO_BACKUP_HOURS;if(!hrs)return;const dir=path.join(path.dirname(DB),'backups');fs.mkdirSync(dir,{recursive:true});
+ const run=()=>{try{const f=path.join(dir,'auto-'+new Date().toISOString().replace(/[:.]/g,'-')+'.sqlite');sql.exec(`VACUUM INTO '${f.replace(/'/g,"''")}'`);
+  const all=fs.readdirSync(dir).filter(x=>x.startsWith('auto-')).sort(),keep=+process.env.OCTO_BACKUP_KEEP||7;for(const x of all.slice(0,Math.max(0,all.length-keep)))fs.unlinkSync(path.join(dir,x))}catch(e){console.error(JSON.stringify({level:'error',msg:'backup failed: '+e.message}))}};
+ setTimeout(run,3000).unref();setInterval(run,hrs*36e5).unref()}
+autoBackup();
 const FREEMAIL=/@(gmail|yahoo|outlook|hotmail|icloud|aol|proton)\./i;
 async function emailStatus(e){try{const bk=process.env.BREVO_API_KEY,rk=process.env.RESEND_API_KEY;if(!e.id)return'no provider id to check';
  if(bk){const base=process.env.BREVO_BASE_URL||'https://api.brevo.com',h={'api-key':bk},l=await(await fetch(base+'/v3/smtp/emails?messageId='+encodeURIComponent(e.id),{headers:h,signal:AbortSignal.timeout(8000)})).json(),u=l.transactionalEmails&&l.transactionalEmails[0]&&l.transactionalEmails[0].uuid;
@@ -147,6 +162,7 @@ http.createServer(async(req,res)=>{try{
  res.setHeader('x-content-type-options','nosniff');res.setHeader('x-frame-options','DENY');res.setHeader('referrer-policy','no-referrer');if(secure(req))res.setHeader('strict-transport-security','max-age=31536000; includeSubDomains');
  res.setHeader('content-security-policy',"default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
  if(p==='/healthz')return send(res,200,{ok:true});
+ if(p==='/readyz'){try{sql.prepare('SELECT 1').get();return send(res,200,{ok:true})}catch{return send(res,503,{ok:false})}}
  const t0=Date.now();res.on('finish',()=>{OPS.req++;OPS.ms+=Date.now()-t0;if(res.statusCode>=500)OPS.err++;console.log(JSON.stringify({m,p:p.replace(/[a-f0-9-]{32,}/g,':id'),s:res.statusCode,ms:Date.now()-t0}))});
  const gip=ipOf(req),gb=RL.get(gip)||{n:0,t:Date.now()};gb.n++;RL.set(gip,gb);if(gb.n>600)return send(res,429,{error:'Too many requests. Slow down.'});
  if(x=p.match(/^\/s\/([a-f0-9]{32})$/)){const c=db.cases.find(k=>k.share&&k.share.token===x[1]&&new Date(k.share.expires)>new Date());
@@ -154,9 +170,11 @@ http.createServer(async(req,res)=>{try{
   res.writeHead(200,{'content-type':'text/html; charset=utf-8'});return res.end(`<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Shared case</title><body style="font:16px/1.6 Georgia,serif;max-width:720px;margin:2rem auto;padding:0 1rem;overflow-wrap:anywhere"><h1>${E(c.text)}</h1><p>Status: ${E(c.status)} · Risk: ${E(c.plan.risk)} · Read-only · Expires ${E(c.share.expires)}</p><p>${E(c.plan.expected)}</p><ul>${c.plan.steps.map(s=>`<li>${E(s.title)}</li>`).join('')}</ul>${(c.evidence||[]).map(e=>`<h3>${E(e.url)}</h3>${(e.findings||[]).map(f=>`<blockquote>${E(f.quote)} <small>${f.verified?'verified on page':'UNVERIFIED'}</small></blockquote>`).join('')}`).join('')}`)}
  if(!p.startsWith('/api/')){const f=path.join(PUB,p==='/'?'index.html':p);
   if(!f.startsWith(PUB)||!fs.existsSync(f)||fs.statSync(f).isDirectory()){res.writeHead(404);return res.end('Not found')}
-  res.writeHead(200,{'content-type':({'.html':'text/html; charset=utf-8','.js':'text/javascript','.json':'application/manifest+json','.png':'image/png'})[path.extname(f)]||'text/plain'});return fs.createReadStream(f).pipe(res)}
+  const ext=path.extname(f),hd={'content-type':({'.html':'text/html; charset=utf-8','.js':'text/javascript','.json':'application/manifest+json','.png':'image/png'})[ext]||'text/plain','cache-control':ext==='.png'?'public, max-age=86400':'no-cache',vary:'accept-encoding'};
+  if(/\bgzip\b/.test(req.headers['accept-encoding']||'')&&ext!=='.png'){hd['content-encoding']='gzip';res.writeHead(200,hd);return fs.createReadStream(f).pipe(zlib.createGzip()).pipe(res)}
+  res.writeHead(200,hd);return fs.createReadStream(f).pipe(res)}
  const b=m==='POST'?await body(req):{},key=req.headers['x-key'],sid=(/(?:^|;\s*)octo_sid=([a-f0-9]+)/.exec(req.headers.cookie||'')||[])[1];
- let me=db.members.find(k=>key&&k.hash===sha(String(key))),sess=null;
+ let me=db.members.find(k=>key&&!k.mfa&&k.hash===sha(String(key))),sess=null;
  if(!me&&sid){sess=db.sessions.find(s=>s.h===sha(sid)&&new Date(s.exp)>new Date());me=sess&&db.members.find(k=>k.id===sess.mid);
   if(me&&m!=='GET'&&(req.headers['x-csrf']!==sess.csrf||(req.headers.origin&&new URL(req.headers.origin).host!==req.headers.host)))return send(res,403,{error:'Security check failed. Reload the page.'})}
  if(p==='/api/alerts/intake'&&m==='POST'){const tok=process.env.OCTO_ALERT_TOKEN;if(!tok)return send(res,501,{error:'Alert intake is not enabled. Set OCTO_ALERT_TOKEN.'});
@@ -164,16 +182,21 @@ http.createServer(async(req,res)=>{try{
   const given=String((req.headers.authorization||'').replace(/^Bearer\s+/i,'')||req.headers['x-alert-token']||new URL(req.url,'http://x').searchParams.get('token')||''),h2=v=>crypto.createHash('sha256').update(v).digest();
   if(!crypto.timingSafeEqual(h2(given),h2(tok))){fa.n++;FAILS.set(ka,fa);return send(res,403,{error:'Wrong alert token.'})}
   const a=normalizeAlert(b);if(!a.title)return send(res,400,{error:'The alert needs a title or message.'});const[code,out]=await ingestAlert(a,false);return send(res,code,out)}
- if(p==='/api/team'&&m==='GET')return send(res,200,{open:!db.members.length,locked:!db.members.length&&LOCKED,needCode:!!process.env.OCTO_SETUP_CODE,csrf:sess&&sess.csrf,me:me&&{id:me.id,name:me.name,role:me.role},members:me?db.members.map(k=>({id:k.id,name:k.name,role:k.role})):[]});
+ if(p==='/api/team'&&m==='GET')return send(res,200,{open:!db.members.length,locked:!db.members.length&&LOCKED,needCode:!!process.env.OCTO_SETUP_CODE,csrf:sess&&sess.csrf,me:me&&{id:me.id,name:me.name,role:me.role,mfa:!!me.mfa},members:me?db.members.map(k=>({id:k.id,name:k.name,role:k.role})):[]});
  if(p==='/api/team/setup'&&m==='POST'){if(db.members.length)return send(res,409,{error:'A team already exists.'});if(process.env.OCTO_SETUP_CODE&&b.code!==process.env.OCTO_SETUP_CODE)return send(res,403,{error:'Wrong setup code.'});const n=String(b.name||'').trim().slice(0,40);if(!n)return send(res,400,{error:'Enter your name.'});
   const k=addMember(n,'owner');log('team_setup',{name:n});return send(res,200,{key:k,csrf:startSession(req,res,db.members.at(-1))})}
  if(p==='/api/session'&&m==='POST'){const ip0=ipOf(req),f0=FAILS.get(ip0)||{n:0,t:Date.now()};if(Date.now()-f0.t>6e5){f0.n=0;f0.t=Date.now()}if(f0.n>10)return send(res,429,{error:'Too many attempts. Try again in 10 minutes.'});
   const mm=db.members.find(k=>k.hash===sha(String(b.key||'')));if(!mm){f0.n++;FAILS.set(ip0,f0);return send(res,401,{error:'That access key did not work.'})}
+  if(mm.mfa){if(!b.code)return send(res,401,{error:'Enter the 6-digit code from your authenticator app.',mfa:true});if(!totpOk(mm.mfa,b.code)){f0.n++;FAILS.set(ip0,f0);return send(res,401,{error:'That code did not work.',mfa:true})}}
   log('login',{member:mm.name});return send(res,200,{csrf:startSession(req,res,mm),me:{id:mm.id,name:mm.name,role:mm.role}})}
  if(p==='/api/session'&&m==='DELETE'){if(sess){db.sessions=db.sessions.filter(s=>s!==sess);sql.prepare('DELETE FROM sessions WHERE h=?').run(sess.h)}res.setHeader('set-cookie','octo_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0');return send(res,200,{ok:true})}
  if(!db.members.length&&LOCKED)return send(res,403,{error:'Create the owner on the Team tab first.'});
  const ip=ipOf(req),fl=FAILS.get(ip)||{n:0,t:Date.now()};if(Date.now()-fl.t>6e5){fl.n=0;fl.t=Date.now()}
  if(db.members.length&&!me){if(key){fl.n++;FAILS.set(ip,fl)}return send(res,fl.n>10?429:401,{error:fl.n>10?'Too many wrong keys. Try again in 10 minutes.':'Enter your access key to continue.'})}
+ if(m==='POST'&&p.startsWith('/api/mfa/')){if(!me)return send(res,400,{error:'Create the owner and sign in first.'});
+  if(p==='/api/mfa/setup'){me.pending=b32enc(crypto.randomBytes(20));return send(res,200,{secret:me.pending,uri:`otpauth://totp/Hybrid%20Octopus:${encodeURIComponent(me.name)}?secret=${me.pending}&issuer=Hybrid%20Octopus`})}
+  if(p==='/api/mfa/enable'){if(!me.pending||!totpOk(me.pending,b.code))return send(res,400,{error:'That code did not match. Check the time on your phone and try again.'});me.mfa=me.pending;delete me.pending;saveMember(me);log('mfa_enabled',{by:me.name});return send(res,200,{ok:true})}
+  if(p==='/api/mfa/disable'){if(!me.mfa||!totpOk(me.mfa,b.code))return send(res,400,{error:'Enter a valid current code to turn this off.'});delete me.mfa;saveMember(me);log('mfa_disabled',{by:me.name});return send(res,200,{ok:true})}}
  if(me&&me.role==='viewer'&&m!=='GET')return send(res,403,{error:'Viewers have read-only access.'});
  if(p==='/api/team/revoke'&&m==='POST'){if(!me||me.role!=='owner')return send(res,403,{error:'Only the owner can revoke access.'});const t=db.members.find(k=>k.id===b.id);if(!t||t.id===me.id)return send(res,400,{error:'Choose another member.'});db.members=db.members.filter(k=>k.id!==t.id);db.sessions=db.sessions.filter(s=>s.mid!==t.id);sql.prepare('DELETE FROM members WHERE id=?').run(t.id);sql.prepare('DELETE FROM sessions WHERE mid=?').run(t.id);log('team_revoke',{by:me.name,member:t.name});return send(res,200,{ok:true})}
  if(p==='/api/team/invite'&&m==='POST'){if(!me||me.role!=='owner')return send(res,403,{error:'Only the owner can invite people.'});const n=String(b.name||'').trim().slice(0,40);if(!n)return send(res,400,{error:'Enter a name.'});const rl=['approver','viewer'].includes(b.role)?b.role:'approver';
@@ -193,6 +216,9 @@ http.createServer(async(req,res)=>{try{
   it('working','Database and sessions','SQLite storage. The database itself refuses to edit or delete ledger rows. Sign-in uses HttpOnly cookie sessions with CSRF checks.'),
   it('working','Backups, retention, request limits','The owner can download a consistent backup. OCTO_RETENTION_DAYS auto-deletes old cases. Requests are rate-limited per address.'),
   it('working','Operational evidence (this server since it started)',`Up ${Math.round((Date.now()-OPS.t0)/6e4)} min. ${OPS.req} requests, ${OPS.err} server errors, average ${OPS.req?Math.round(OPS.ms/OPS.req):0} ms. AI calls today: ${aiUse.n}. A restart resets these numbers.`),
+  it(cfgWarn().length?'demo':'working','Production configuration',cfgWarn().length?'To fix: '+cfgWarn().join('; ')+'.':'Encryption, secure cookies, setup code and storage path are all set.'),
+  it(db.members.some(m=>m.mfa)?'working':'demo','Two-step login (authenticator app)',db.members.some(m=>m.mfa)?'At least one account uses an authenticator app code.':'Available now. Open the Team tab and turn it on for the owner.'),
+  it(+process.env.OCTO_BACKUP_HOURS?'working':'demo','Automatic backups',+process.env.OCTO_BACKUP_HOURS?`Every ${process.env.OCTO_BACKUP_HOURS} hours, keeping the newest ${process.env.OCTO_BACKUP_KEEP||7}, in the data folder. Keep copies off this server too.`:'Not on. Set OCTO_BACKUP_HOURS (for example 24).'),
   it('working','Web safety','https only, private network addresses blocked, redirects re-checked.'),
   it(team?'working':'demo','Role-based access and revocation',team?'Owner, approver and viewer roles are enforced by the server. Access can be revoked.':'Not switched on yet. Create the owner in the Team tab.'),
   it(KEY?'working':'demo','Encryption at rest',KEY?'AES-256-GCM on the data file.':'Not switched on. Set OCTO_DATA_KEY.'),
@@ -255,3 +281,5 @@ http.createServer(async(req,res)=>{try{
  if(m==='DELETE'&&(x=p.match(/^\/api\/memory\/([\w-]+)$/))){db.memory=db.memory.filter(k=>k.id!==x[1]);sql.prepare('DELETE FROM memory WHERE id=?').run(x[1]);log('memory_delete',{by:me&&me.name,id:x[1]});return send(res,200,{ok:true})}
  send(res,404,{error:'Not found'})}catch(e){send(res,500,{error:e.message})}}).listen(PORT,()=>console.log('Hybrid Octopus OS running at http://localhost:'+PORT));
 for(const sg of['SIGTERM','SIGINT'])process.on(sg,()=>{try{sql.close()}catch{}process.exit(0)});
+process.on('unhandledRejection',e=>console.error(JSON.stringify({level:'error',msg:String(e&&e.message||e)})));process.on('uncaughtException',e=>{console.error(JSON.stringify({level:'fatal',msg:String(e&&e.message||e)}));process.exit(1)});
+if(process.env.NODE_ENV==='production'||process.env.COOKIE_SECURE==='1')cfgWarn().forEach(x=>console.warn(JSON.stringify({level:'warn',msg:x})));

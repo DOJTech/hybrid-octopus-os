@@ -101,4 +101,18 @@ await api('POST','/intent',{text:'Compare two apps',lang:'fr'});assert.ok(/Frenc
 await stop(s);db=path.join(os.tmpdir(),'oct6-'+Date.now()+'.sqlite');s=await start({COOKIE_SECURE:'1',OCTO_SETUP_CODE:'abc',ANTHROPIC_API_KEY:''});
 assert.equal((await api('GET','/state')).s,403,'hosted mode is locked until the owner exists');const tm=(await api('GET','/team')).j;assert.ok(tm.locked&&tm.needCode);
 assert.equal((await api('POST','/team/setup',{name:'Zed'})).s,403,'setup code required');assert.equal((await api('POST','/team/setup',{name:'Zed',code:'abc'})).s,200);
+await stop(s);db=path.join(os.tmpdir(),'oct11-'+Date.now()+'.sqlite');s=await start({ANTHROPIC_API_KEY:''});
+const B='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567',dec32=x=>{let bits=0,v=0;const o=[];for(const c of x){v=(v<<5)|B.indexOf(c);bits+=5;if(bits>=8){o.push((v>>>(bits-8))&255);bits-=8;v&=(1<<bits)-1}}return Buffer.from(o)};
+const totp=(sec,at=Date.now())=>{const c=Buffer.alloc(8);c.writeBigUInt64BE(BigInt(Math.floor(at/30000)));const h=require('crypto').createHmac('sha1',dec32(sec)).update(c).digest(),o=h[19]&15;return String(((h[o]&127)<<24|h[o+1]<<16|h[o+2]<<8|h[o+3])%1e6).padStart(6,'0')};
+assert.equal(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',59000),'287082','TOTP matches the RFC 6238 test vector');
+const ow=(await api('POST','/team/setup',{name:'Mia'})).j.key,ms=(await api('POST','/mfa/setup',{},ow)).j;assert.ok(ms.secret&&ms.uri.startsWith('otpauth://'));
+assert.equal((await api('POST','/mfa/enable',{code:'000000'},ow)).s,400,'wrong code rejected');assert.equal((await api('POST','/mfa/enable',{code:totp(ms.secret)},ow)).s,200);
+assert.equal((await api('GET','/state',null,ow)).s,401,'a two-step account cannot use the key header alone');
+const LG=b=>api('POST','/session',b);assert.equal((await LG({key:ow})).j.mfa,true);assert.equal((await LG({key:ow,code:'123456'})).s,401);assert.equal((await LG({key:ow,code:totp(ms.secret)})).s,200,'login works with a valid code');
+assert.equal((await fetch(`http://localhost:${port}/readyz`)).status,200);
+const gz=await fetch(`http://localhost:${port}/`,{headers:{'accept-encoding':'gzip'}});assert.equal(gz.headers.get('content-encoding'),'gzip','pages are compressed');
+await stop(s);db=path.join(os.tmpdir(),'rot-'+Date.now()+'.sqlite');s=await start({OCTO_DATA_KEY:'old-key-123'});await api('POST','/intent',{text:'Compare two note taking apps'});await api('POST','/memory',{text:'Rotate me'});await stop(s);
+require('child_process').execFileSync('node',['--no-warnings','rotate-key.js'],{env:{...process.env,DB_PATH:db,OCTO_OLD_KEY:'old-key-123',OCTO_NEW_KEY:'new-key-456'}});
+s=await start({OCTO_DATA_KEY:'new-key-456'});const rs=(await api('GET','/state')).j;assert.equal(rs.cases.length,1);assert.equal(rs.memory.length,1);assert.equal((await api('GET','/verify')).j.ok,true,'ledger still verifies after key rotation');await stop(s);
+db=path.join(os.tmpdir(),'bk-'+Date.now()+'.sqlite');s=await start({OCTO_BACKUP_HOURS:'1'});await new Promise(r=>setTimeout(r,4500));assert.ok(fs.readdirSync(path.join(os.tmpdir(),'backups')).some(x=>x.startsWith('auto-')),'automatic backup was written');
 await stop(s);console.log('All tests passed')})().catch(e=>{console.error(e);process.exit(1)});

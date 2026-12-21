@@ -31,6 +31,9 @@ The Proof tab also shows measured operational numbers for the running server. Se
 ## Phones, tablets and desktops
 The page adapts to any screen: a bottom tab bar and larger touch targets on phones, a wider layout on large screens, safe areas for notches, no hover effects on touch. To install it like an app: Android and desktop Chrome or Edge show an **Install app** button; on iPhone and iPad use Share, then Add to Home Screen. Test any device with Chrome: press F12, then the device icon (Ctrl+Shift+M).
 
+## Production hardening
+Two-step login (Team tab), automatic backups, key rotation (`rotate-key.js`), startup warnings for risky settings, gzip and caching, `/readyz`, CI tests on every push (.github/workflows/ci.yml). See SECURITY.md and RUNBOOK.md.
+
 ## Live AI (optional)
 - **Free:** set `OCTO_AI_PROVIDER=openai`, `OCTO_AI_API_KEY`, `OCTO_AI_BASE_URL`, `OCTO_AI_MODEL` for Groq, Google Gemini, OpenRouter or Ollama. See DEPLOY.md.
 - **Paid:** set `ANTHROPIC_API_KEY`.

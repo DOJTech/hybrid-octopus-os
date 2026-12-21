@@ -52,6 +52,7 @@ Place them in Render: service, Environment. Locally: a .env file next to server.
 | OCTO_DATA_KEY | 64 random hex characters | Encrypts stored data. Make one: `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"` |
 | ANTHROPIC_API_KEY | sk-ant-... from console.anthropic.com | Live AI. Without it the local planner runs. |
 | OCTO_MODEL_REASONING / _LANGUAGE / _CODING / _VISION | claude-sonnet-5-5 / claude-haiku-5-5 / claude-sonnet-5-5 / claude-sonnet-5-5 | Model per job. |
+| OCTO_BACKUP_HOURS / OCTO_BACKUP_KEEP | 24 / 7 | Automatic backups into the data folder. Useless on Render's free plan (wiped on restart); use a paid disk and also copy backups elsewhere. |
 | OCTO_ALERT_TOKEN | a long random secret | Turns on real alert intake. Make one like OCTO_DATA_KEY. Monitoring tools send it to prove they are allowed. |
 | OCTO_SETUP_CODE | a secret word you choose | Required to create the owner. Stops strangers claiming an empty app. |
 | OCTO_AI_DAILY_LIMIT | 500 | Most AI calls per day. Protects your bill. Past it, the local planner is used. |
