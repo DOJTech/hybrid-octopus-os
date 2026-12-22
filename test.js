@@ -3,6 +3,9 @@ let db=path.join(os.tmpdir(),'oct-'+Date.now()+'.sqlite'),port=4100+Math.floor(M
 const start=(x={})=>new Promise(r=>{const p=spawn('node',['server.js'],{env:{...process.env,PORT:port,DB_PATH:db,ANTHROPIC_API_KEY:'',RESEND_API_KEY:'',OCTO_DATA_KEY:'',OCTO_NO_STARTUP_CHECK:'1',...x}});p.stdout.on('data',()=>r(p))});
 const stop=p=>new Promise(r=>{p.once('exit',r);p.kill()});
 const api=(m,u,b,k)=>fetch(`http://localhost:${port}/api${u}`,{method:m,headers:{'content-type':'application/json',...(k?{'x-key':k}:{})},body:b&&JSON.stringify(b)}).then(async r=>({s:r.status,j:await r.json()}));
+const{isPrivate}=require('./netguard');
+for(const a of['8.8.8.8','104.16.8.34','140.82.114.3','93.184.216.34','2606:4700::1111','2a00:1450:4001::1'])assert.equal(isPrivate(a),false,a+' is a public address and must be allowed');
+for(const a of['10.1.1.1','127.0.0.1','0.0.0.0','::1','::','::ffff:127.0.0.1','::ffff:7f00:1','fe80::1','fd00::1','100.64.0.1','169.254.169.254','172.16.0.1','192.168.1.1','224.0.0.1','not-an-ip'])assert.equal(isPrivate(a),true,a+' must be blocked');
 (async()=>{let s=await start(),t0=Date.now(),r=await api('POST','/intent',{text:'Send the payment report to my investors'});assert.ok(Date.now()-t0<500,'planning must be fast');
 assert.equal(r.j.plan.risk,'high');const id=r.j.id;
 assert.equal((await api('POST',`/cases/${id}/execute`,{urls:['https://example.com']})).s,403,'no execution without approval');
@@ -81,6 +84,7 @@ const ac=(await api('GET','/state')).j.cases.find(c=>c.id===a1.case);assert.ok(a
 assert.equal((await api('POST',`/cases/${ac.id}/execute`,{urls:['alert://'+ac.id]})).s,403,'no action before approval');
 await api('POST',`/cases/${ac.id}/decide`,{decision:'approve'});const ae=(await api('POST',`/cases/${ac.id}/execute`,{urls:['alert://'+ac.id]})).j;assert.equal(ae.metrics.score,100);assert.equal(ae.evidence[0].simulated,false);
 assert.equal(await alertLabel(),'working','proof turns working after a real alert');
+const stt=(await api('POST','/selftest',{})).j;for(const n of['Plan is created and scored','Evidence is read and quotes are verified','Private addresses are blocked','Alert intake understands real alert formats','PDF export builds','Two-step code generator is correct','Ledger chain is intact','Database backup works'])assert.ok(stt.results.find(r=>r.name===n).ok,'self-test: '+n);
 const i1=await api('POST','/intent',{text:'Compare two note taking apps',idem:'k1',project:'Alpha'}),i2=await api('POST','/intent',{text:'Compare two note taking apps',idem:'k1',project:'Alpha'});assert.equal(i1.j.id,i2.j.id,'a replayed offline request is not duplicated');
 const m1=await api('POST','/memory',{text:'Supplier Acme ships on Fridays',project:'Alpha',idem:'m1'}),m2=await api('POST','/memory',{text:'Supplier Acme ships on Fridays',project:'Alpha',idem:'m1'});assert.equal(m1.j.id,m2.j.id);
 assert.equal((await api('GET','/state')).j.memory.filter(x=>x.text.includes('Acme')).length,1);

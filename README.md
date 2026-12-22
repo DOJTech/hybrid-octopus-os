@@ -34,6 +34,9 @@ The page adapts to any screen: a bottom tab bar and larger touch targets on phon
 ## Production hardening
 Two-step login (Team tab), automatic backups, key rotation (`rotate-key.js`), startup warnings for risky settings, gzip and caching, `/readyz`, CI tests on every push (.github/workflows/ci.yml). See SECURITY.md and RUNBOOK.md.
 
+## Check that everything works on your server
+Open the Proof tab and click **Run full self-test** (owner). It runs the key functions for real on your server (plan, evidence, a real web page, blocked private addresses, email key, alert formats, PDF, ledger, backup, encryption, settings) and shows PASS or FAIL with the exact reason for each.
+
 ## Live AI (optional)
 - **Free:** set `OCTO_AI_PROVIDER=openai`, `OCTO_AI_API_KEY`, `OCTO_AI_BASE_URL`, `OCTO_AI_MODEL` for Groq, Google Gemini, OpenRouter or Ollama. See DEPLOY.md.
 - **Paid:** set `ANTHROPIC_API_KEY`.

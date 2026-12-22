@@ -72,9 +72,7 @@ async function plan(text,ctx,lang){const trace=[],route=routeFor(text);
  options:[{name:'Proceed as planned',consequences:'Fastest path to the goal',risks:'Hidden assumptions surface late',alternative:'Start with a smaller pilot'},{name:'Pilot first',consequences:'Slower, but limits damage if wrong',risks:'The pilot may not represent the full case',alternative:'Proceed once evidence is checked'},{name:'Gather evidence first',consequences:'A better informed decision, with delay',risks:'Sources may be incomplete',alternative:'Ask a colleague to review the plan'}],
  verifyFirst:['The sources you rely on (quotes are checked against the page)','Who is affected if this goes wrong','Whether the action can be undone'],
  expected:'An evidence-backed report where every quote is checked against the page',risk,confidence:.55,source:'local',trace,route}}
-const BL=new net.BlockList();for(const c of['10.0.0.0/8','127.0.0.0/8','169.254.0.0/16','172.16.0.0/12','192.168.0.0/16','0.0.0.0/8','100.64.0.0/10','192.0.0.0/24','198.18.0.0/15','224.0.0.0/4','240.0.0.0/4']){const[a,b]=c.split('/');BL.addSubnet(a,+b,'ipv4')}
-BL.addAddress('::','ipv6');BL.addAddress('::1','ipv6');for(const[a,b]of[['fc00::',7],['fe80::',10],['ff00::',8],['::ffff:0:0',96],['64:ff9b::',96],['2001:db8::',32]])BL.addSubnet(a,b,'ipv6');
-const isPrivate=a=>{const f=net.isIP(a);return !f||BL.check(a,f===6?'ipv6':'ipv4')},norm=s=>String(s).replace(/\s+/g,' ').trim();
+const{isPrivate}=require('./netguard'),norm=s=>String(s).replace(/\s+/g,' ').trim();
 const S_=v=>typeof v==='string'?v:typeof v==='number'?String(v):'';
 const clean=o=>{if(Array.isArray(o))return o.map(clean);if(o&&typeof o==='object'){const r={};for(const k of Object.keys(o)){if(['toString','valueOf','toJSON','constructor','__proto__','prototype'].includes(k))continue;r[k]=clean(o[k])}return r}return o};
 // Fetches a page over https. The address is checked when the connection is made, so a name that later points to a private address (DNS rebinding) is still blocked.
@@ -132,6 +130,23 @@ async function selfCheck(){const o={},tr=[];
   if(r&&r.ok)mailUse.ok=Date.now();o.email={ok:!!r&&r.ok,note:r?(r.ok?'Key accepted.':'HTTP '+r.status+(bk?': check the key.':'. A sending-only Resend key can be refused here and still send: confirm by emailing yourself.')):'Could not reach the email service.'}}
  else o.email={ok:false,note:'No email key is set. Set BREVO_API_KEY (works with a Gmail address) or RESEND_API_KEY, plus MAIL_FROM.'};
  o.encryption=!!KEY;o.mailFrom=process.env.MAIL_FROM||'(default test sender)';return o}
+// Full self-test: runs the key functions for real on this server and reports each result.
+async function selfTest(){const R=[],T=async(name,f)=>{const t0=Date.now();try{R.push({name,ok:true,detail:String(await f()||'ok'),ms:Date.now()-t0})}catch(e){R.push({name,ok:false,detail:String(e.message||e).slice(0,200),ms:Date.now()-t0})}};
+ const sc=await selfCheck();let P,C;
+ await T('Plan is created and scored',async()=>{P=await plan('Compare two note taking apps for a small team',ctxPack());if((P.options||[]).length<3)throw Error('fewer than 3 options');C={id:crypto.randomUUID(),text:'Self-test goal',plan:P};return(P.source==='ai'?'live AI':'built-in planner')+', route '+P.route.role+(P.quality?', quality '+P.quality.score+'/100':'')});
+ await T('Live AI answers',async()=>{if(!AI_KEY)return'skipped: no AI key set (the built-in planner is used)';if(!sc.ai.ok)throw Error(sc.ai.note);return(sc.models||[]).map(m=>m.model+(m.ok?' ok':' FAILED')).join(', ')});
+ await T('Evidence is read and quotes are verified',async()=>{C.evidence=await readPages(C,['demo://security-alert']);C.metrics=metrics(C);if(C.metrics.score!==100)throw Error('score '+C.metrics.score+'%');return'evidence score 100%'});
+ await T('A real public web page can be read',async()=>{const r=await pageText('https://example.com/');if(r.text.length<20)throw Error('page was empty');return r.text.length+' characters read, fingerprint '+r.hash.slice(0,10)});
+ await T('Private addresses are blocked',async()=>{for(const u of['https://127.0.0.1/','https://[::ffff:127.0.0.1]/','https://169.254.169.254/']){let ok=false;try{await pageText(u)}catch(e){ok=/Private network/.test(e.message)}if(!ok)throw Error(u+' was NOT blocked')}return'3 of 3 blocked'});
+ await T('Email provider is ready',async()=>{if(!(process.env.BREVO_API_KEY||process.env.RESEND_API_KEY))return'skipped: no email key set';if(!sc.email.ok)throw Error(sc.email.note);return sc.email.note+(FREEMAIL.test(process.env.MAIL_FROM||'')?' (free-mail sender: may land in spam)':'')});
+ await T('Alert intake understands real alert formats',async()=>{const a=normalizeAlert({monitor:{name:'Website'},heartbeat:{status:0,msg:'Request failed'}});if(a.title!=='Website'||a.severity!=='high')throw Error('unexpected result');return process.env.OCTO_ALERT_TOKEN?'token is set, intake is on':'format check passed; set OCTO_ALERT_TOKEN to turn intake on'});
+ await T('PDF export builds',async()=>{const b=pdf(['Self-test','line']);if(b.subarray(0,5).toString()!=='%PDF-')throw Error('not a PDF');return b.length+' bytes'});
+ await T('Two-step code generator is correct',async()=>{if(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',59000)!=='287082')throw Error('wrong code');return'matches the RFC 6238 test vector'});
+ await T('Ledger chain is intact',async()=>{const v=verify();if(!v.ok)throw Error('broken at entry '+v.brokenAt);return v.entries+' entries verified'});
+ await T('Database backup works',async()=>{const f=path.join(path.dirname(DB),'selftest-'+Date.now()+'.sqlite');sql.exec(`VACUUM INTO '${f.replace(/'/g,"''")}'`);const n=fs.statSync(f).size;fs.unlinkSync(f);return n+' bytes written and removed'});
+ await T('Encryption round trip',async()=>{if(!KEY)throw Error('OCTO_DATA_KEY is not set: data is not encrypted');if(dec(enc('probe'))!=='probe')throw Error('round trip failed');return'AES-256-GCM works'});
+ await T('Production settings',async()=>{const w=cfgWarn();if(w.length)throw Error(w.join('; '));return'all recommended settings are present'});
+ return{passed:R.filter(r=>r.ok).length,failed:R.filter(r=>!r.ok).length,results:R}}
 setTimeout(()=>{if(process.env.OCTO_NO_STARTUP_CHECK!=='1'&&(AI_KEY||process.env.BREVO_API_KEY||process.env.RESEND_API_KEY))selfCheck().catch(()=>{})},3000).unref();
 // Real alert intake: normalises alerts from monitoring tools into cases that wait for a human decision.
 const pick=(o,ks)=>{for(const k of ks){const v=k.split('.').reduce((x,y)=>x&&x[y],o);if((typeof v==='string'||typeof v==='number')&&String(v).trim())return String(v).trim()}return''};
@@ -245,6 +260,7 @@ http.createServer(async(req,res)=>{try{
   res.writeHead(200,{'content-type':'application/octet-stream','content-disposition':'attachment; filename="octopus-backup.sqlite"'});return res.end(buf)}
  if(m==='POST'&&p==='/api/alerts/test'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can send a test alert.'});
   const[code,out]=await ingestAlert({title:'Test alert: checkout page is slow',message:'This is a test alert sent from the Proof tab. Response time for the checkout page rose above two seconds for ten minutes.',severity:'medium',source:'manual-test'},true);return send(res,code,out)}
+ if(m==='POST'&&p==='/api/selftest'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can run the self-test.'});return send(res,200,await selfTest())}
  if(m==='POST'&&p==='/api/diagnostics'){if(me&&me.role!=='owner')return send(res,403,{error:'Only the owner can run service checks.'});return send(res,200,await selfCheck())}
  if(m==='GET'&&p==='/api/recall'){const u=new URL(req.url,'http://x'),q=(u.searchParams.get('q')||'').toLowerCase().split(/\W+/).filter(w=>w.length>2),pr=(u.searchParams.get('project')||'').toLowerCase();
   const items=[...db.memory.map(m=>({kind:'memory',id:m.id,project:m.project||'',ts:m.created,text:m.text})),...db.cases.map(c=>({kind:'case',id:c.id,project:c.project||'',ts:c.created,status:c.status,text:c.text+(c.outcome?' | Outcome: '+c.outcome:'')+(c.evidence||[]).flatMap(e=>(e.findings||[]).filter(f=>f.verified).map(f=>' | Verified quote: '+f.quote)).join('')}))];
