@@ -28,16 +28,10 @@ Get keys: console.groq.com/keys, aistudio.google.com/apikey, openrouter.ai/keys.
 Then restart and use Proof tab, Run service checks.
 **Different models per job (proves routing):** on Groq set `OCTO_MODEL_REASONING` = `openai/gpt-oss-120b`, `OCTO_MODEL_LANGUAGE` = `openai/gpt-oss-20b`, `OCTO_MODEL_FALLBACK` = `openai/gpt-oss-20b`, keep `OCTO_AI_MODEL` = `openai/gpt-oss-20b`. Run service checks lists each model's result; the Proof tab turns "Model routing across different models" green when two or more have answered.
 
-## Email without your own domain (Gmail address)
-Gmail SMTP does not work on Render's free plan: Render blocks SMTP ports 25, 465 and 587 there (paid plans allow 465 and 587). Use an email service's web API instead:
-1. **Brevo** (brevo.com, free account): in Brevo add your Gmail address as a sender and confirm it by email, then create an API key (SMTP & API, API keys). On Render set `BREVO_API_KEY` = that key and `MAIL_FROM` = `Octopus <yourname@gmail.com>`. Check Brevo's site for current free limits. Mail sent "from" a Gmail address through a service may land in spam, so test it first.
-2. **Resend without a domain**: leave `MAIL_FROM` unset. It only delivers to the email you signed up to Resend with, which is fine for testing.
-Then Proof tab, Run service checks.
-
 ## Deploy the app on Render
 1. Push this folder to a GitHub repository (.env and data are git-ignored).
 2. Render dashboard, New, Blueprint, pick the repository. Render reads render.yaml.
-3. When asked, paste values for ANTHROPIC_API_KEY, RESEND_API_KEY and MAIL_FROM (the other values are already set).
+3. When asked, paste the value for your AI key if you use one (the other values are already set).
 4. After deploy, open the address, go to Team, create the owner, then Proof, Run service checks.
 5. Copy OCTO_DATA_KEY from the service's Environment tab into a password manager. Lose it and the data cannot be read.
 6. Put the Render address in site/index.html (APP_URL) and deploy the site/ folder on Netlify (New site, Import from Git, publish directory site).
@@ -53,13 +47,12 @@ Place them in Render: service, Environment. Locally: a .env file next to server.
 | ANTHROPIC_API_KEY | sk-ant-... from console.anthropic.com | Live AI. Without it the local planner runs. |
 | OCTO_MODEL_REASONING / _LANGUAGE / _CODING / _VISION | claude-sonnet-5-5 / claude-haiku-5-5 / claude-sonnet-5-5 / claude-sonnet-5-5 | Model per job. |
 | OCTO_BACKUP_HOURS / OCTO_BACKUP_KEEP | 24 / 7 | Automatic backups into the data folder. Useless on Render's free plan (wiped on restart); use a paid disk and also copy backups elsewhere. |
+| OCTO_DISABLE_KEY_HEADER | 1 | Strict mode: refuses the x-key header, so every person must sign in with a session (and two-step code). |
 | OCTO_ALERT_TOKEN | a long random secret | Turns on real alert intake. Make one like OCTO_DATA_KEY. Monitoring tools send it to prove they are allowed. |
 | OCTO_SETUP_CODE | a secret word you choose | Required to create the owner. Stops strangers claiming an empty app. |
 | OCTO_AI_DAILY_LIMIT | 500 | Most AI calls per day. Protects your bill. Past it, the local planner is used. |
 | ANTHROPIC_BASE_URL | leave unset | Only for a proxy or testing. Default https://api.anthropic.com. |
 | OCTO_MODEL_FALLBACK | claude-haiku-5-5 | Used if the first model fails. |
-| RESEND_API_KEY | re_... from resend.com | Real email. |
-| MAIL_FROM | Octopus <alerts@yourdomain.com> | Sender on a domain verified in Resend. |
 | COOKIE_SECURE | 1 | Secure cookies and HSTS. Set when served over HTTPS. |
 | TRUST_PROXY | 1 | Use the real visitor address behind Render's proxy for rate limits. |
 | OCTO_RETENTION_DAYS | 90 | Auto-delete cases older than this. Leave unset to keep everything. |
@@ -76,7 +69,6 @@ Place them in Render: service, Environment. Locally: a .env file next to server.
 |---|---|
 | Role-based access and revocation | Open the app, Team tab, create the owner. Save the key shown: it appears once. |
 | Live AI reasoning and model routing, Other AI vendors | Set the AI variables, redeploy. The app tests the AI by itself at startup and the Proof tab shows the result or the exact error. Run service checks to re-test. |
-| Real email sending | Set `BREVO_API_KEY` and `MAIL_FROM` (or Resend), redeploy, then Run service checks. |
 | Security alert scenario | Set OCTO_ALERT_TOKEN and connect a monitoring tool (section above). It turns green after the first real alert arrives. The investor demo button stays simulated. |
 Hosted mode (COOKIE_SECURE=1) refuses all use until the owner exists, so strangers cannot use your AI quota. Also set `OCTO_SETUP_CODE` to any secret word: only someone who knows it can create the owner. This matters most on Render's free plan, where a restart wipes the owner and the first visitor could claim it.
 

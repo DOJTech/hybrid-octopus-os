@@ -47,8 +47,8 @@ flowchart LR
 | **Reality ledger** | Request, recommendation, approval, action and verification in order, hash-chained, in a database that refuses edits |
 | **Real alerts in** | Secured webhook turns alerts from monitoring tools into cases waiting for approval; repeats are merged |
 | **Smart model routing** | Different jobs go to different models, with automatic fallback |
-| **Free to start** | Built-in planner needs no key. Free AI providers (Groq, Gemini, OpenRouter, Ollama) and free email options work too |
-| **Teams and security** | Owner, approver and viewer roles, instant revocation, cookie sessions, CSRF checks, two-step login, rate limits, encryption at rest, private-address blocking |
+| **Free to start** | Built-in planner needs no key. Free AI providers (Groq, Gemini, OpenRouter, Ollama) work too |
+| **Teams and security** | Owner, approver and viewer roles, instant revocation, `__Host-` cookie sessions, CSRF checks, strict content security policy, two-step login, rate limits, encryption at rest, private-address blocking |
 | **Every device** | Phone, tablet and desktop layouts; installable; offline reading and safe sync of goals and notes |
 | **Languages** | English, French, Spanish, Portuguese; AI plans are written in your language |
 | **Operations** | Full self-test button, automatic backups, key rotation, health checks, PDF export, share links |
@@ -59,6 +59,7 @@ flowchart LR
 - A **13-check live self-test** (Proof tab) runs the key functions for real on *your* server and shows PASS or FAIL with the reason.
 - **Investor Proof Mode** labels every capability *Actually working and verifiable*, *Demonstration only* or *Future development*, computed live from the running server. Nothing is marked working on a guess.
 - A planner evaluation (`npm run eval`) scores plans on sample goals.
+- **No inline scripts:** the page runs under a strict content security policy (`script-src 'self'`), and a test checks there are no inline event handlers.
 
 ## Quick start
 
@@ -75,7 +76,6 @@ Open http://localhost:3000 and keep the terminal open. Run `node test.js` to che
 |---|---|
 | Live AI, free | `OCTO_AI_PROVIDER=openai`, `OCTO_AI_API_KEY`, `OCTO_AI_BASE_URL`, `OCTO_AI_MODEL` (Groq, Gemini, OpenRouter, Ollama) |
 | Live AI, paid | `ANTHROPIC_API_KEY` |
-| Real email, no domain | `BREVO_API_KEY` and `MAIL_FROM` |
 | Real alerts | `OCTO_ALERT_TOKEN`, then point a monitoring tool at `/api/alerts/intake` |
 | Encryption and safe owner setup | `OCTO_DATA_KEY`, `OCTO_SETUP_CODE`, `COOKIE_SECURE=1`, `TRUST_PROXY=1` |
 
@@ -89,7 +89,7 @@ Every variable, its value and where to get it: **[DEPLOY.md](DEPLOY.md)**. Put t
 
 ## Honest status
 
-Early MVP. What is **not** done: no independent security audit; one server with a single SQLite file (Postgres is the next step); free hosts erase data; mail from a Gmail address often lands in spam without your own domain; free AI models write weaker plans than Claude; translations are machine-written; no customers yet. Details in [SECURITY.md](SECURITY.md), the plan for next steps in [COPILOT_SPACE.md](COPILOT_SPACE.md), and operations in [RUNBOOK.md](RUNBOOK.md).
+Early MVP. What is **not** done: no independent security audit; one server with a single SQLite file (Postgres is the next step); free hosts erase data; free AI models write weaker plans than Claude; translations are machine-written; no customers yet. Details in [SECURITY.md](SECURITY.md), the plan for next steps in [COPILOT_SPACE.md](COPILOT_SPACE.md), and operations in [RUNBOOK.md](RUNBOOK.md).
 
 ## If localhost shows an error
 
