@@ -1,55 +1,119 @@
-# Hybrid Octopus OS
-AI recommends. You decide. Nothing happens without a recorded human approval.
+<div align="center">
 
-## Quick start (about 5 minutes)
-1. Install **Node.js 22.13 or newer** (the LTS download at https://nodejs.org). Check with `node -v`.
-2. Unzip the project, open a terminal (Command Prompt on Windows) in the folder.
-3. Run `node server.js`, then open http://localhost:3000. Keep the terminal window open while you use the app.
-4. Optional checks: `node test.js` (all tests) and `npm run eval` (planner score).
+# 🐙 Hybrid Octopus OS
 
-No `npm install` is needed: the app has no dependencies. It works with no keys at all, using a free built-in planner.
+### AI recommends. You decide.
+
+An approval-gated AI decision platform with **verified evidence** and a **tamper-evident audit trail**.
+Nothing happens without a recorded human decision, and every claim is checked against its source.
+
+[![CI](https://github.com/DOJTech/hybrid-octopus-os/actions/workflows/ci.yml/badge.svg)](https://github.com/DOJTech/hybrid-octopus-os/actions)
+![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.13-3c873a)
+![Dependencies](https://img.shields.io/badge/dependencies-0-brightgreen)
+![Status](https://img.shields.io/badge/status-early%20MVP-blue)
+
+</div>
+
+---
+
+## The idea in 30 seconds
+
+Most AI agents try to take the human out of the loop. Hybrid Octopus OS makes the human decision the product.
+
+> A monitoring tool reports *"API is down"* → the app turns it into a case → the AI explains **what it understood, what is missing, your options, their risks and what to verify** → **you approve** → the app reads the real alert and sources, **checks every quote against the original text**, and writes the whole story into a ledger nobody can quietly edit.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[1 Intention] --> B[2 Understanding] --> C[3 Orchestration] --> D[4 Decision support] --> E{{5 Human approval}} --> F[6 Action] --> G[7 Verification] --> H[8 Learning]
+```
+
+| Stage | What happens |
+|---|---|
+| Understanding | Restates your goal, finds missing information and constraints, recommends the next step |
+| Orchestration | Sends each goal to the right model (code, complex or risky, simple), with fallback and a quality check that repairs weak plans |
+| Decision support | Three options with consequences, risks, alternatives, and what to verify first |
+| Human approval | Enforced by the server. High-risk plans need an explicit acknowledgement, and two different people once a team exists |
+| Action and verification | Reads sources, checks each quote in code, fingerprints pages (SHA-256), scores the evidence, can re-check later |
+| Learning | Records the real outcome; memory and recall show only what was stored, never invented text |
+
+## What you get
+
+| Capability | In plain words |
+|---|---|
+| **Approval gate** | The server refuses any action without a recorded approval |
+| **Evidence you can trust** | Quotes are verified against the page; invented quotes are flagged UNVERIFIED |
+| **Reality ledger** | Request, recommendation, approval, action and verification in order, hash-chained, in a database that refuses edits |
+| **Real alerts in** | Secured webhook turns alerts from monitoring tools into cases waiting for approval; repeats are merged |
+| **Smart model routing** | Different jobs go to different models, with automatic fallback |
+| **Free to start** | Built-in planner needs no key. Free AI providers (Groq, Gemini, OpenRouter, Ollama) and free email options work too |
+| **Teams and security** | Owner, approver and viewer roles, instant revocation, cookie sessions, CSRF checks, two-step login, rate limits, encryption at rest, private-address blocking |
+| **Every device** | Phone, tablet and desktop layouts; installable; offline reading and safe sync of goals and notes |
+| **Languages** | English, French, Spanish, Portuguese; AI plans are written in your language |
+| **Operations** | Full self-test button, automatic backups, key rotation, health checks, PDF export, share links |
+
+## Proof, not promises
+
+- **112** automated checks and a **368-request** attack run (malformed and hostile input): the server never crashes.
+- A **13-check live self-test** (Proof tab) runs the key functions for real on *your* server and shows PASS or FAIL with the reason.
+- **Investor Proof Mode** labels every capability *Actually working and verifiable*, *Demonstration only* or *Future development*, computed live from the running server. Nothing is marked working on a guess.
+- A planner evaluation (`npm run eval`) scores plans on sample goals.
+
+## Quick start
+
+```bash
+node -v            # needs 22.13 or newer (nodejs.org, LTS)
+node server.js     # no install, no keys needed
+```
+
+Open http://localhost:3000 and keep the terminal open. Run `node test.js` to check everything.
+
+## Switch on the extras (all optional)
+
+| Want | Set |
+|---|---|
+| Live AI, free | `OCTO_AI_PROVIDER=openai`, `OCTO_AI_API_KEY`, `OCTO_AI_BASE_URL`, `OCTO_AI_MODEL` (Groq, Gemini, OpenRouter, Ollama) |
+| Live AI, paid | `ANTHROPIC_API_KEY` |
+| Real email, no domain | `BREVO_API_KEY` and `MAIL_FROM` |
+| Real alerts | `OCTO_ALERT_TOKEN`, then point a monitoring tool at `/api/alerts/intake` |
+| Encryption and safe owner setup | `OCTO_DATA_KEY`, `OCTO_SETUP_CODE`, `COOKIE_SECURE=1`, `TRUST_PROXY=1` |
+
+Every variable, its value and where to get it: **[DEPLOY.md](DEPLOY.md)**. Put them in a `.env` file locally (copy `.env.example`) or in your host's Environment tab. Never commit `.env`.
+
+## Deploy
+
+- **Render** runs the app. Use a paid plan with a disk for real users: the free plan sleeps and erases data on restart (fine for demos). `render.yaml` is included.
+- **Netlify** hosts only the investor landing page in `site/`.
+- **Docker** and a CI workflow are included. Serve over HTTPS and run one instance.
+
+## Honest status
+
+Early MVP. What is **not** done: no independent security audit; one server with a single SQLite file (Postgres is the next step); free hosts erase data; mail from a Gmail address often lands in spam without your own domain; free AI models write weaker plans than Claude; translations are machine-written; no customers yet. Details in [SECURITY.md](SECURITY.md), the plan for next steps in [COPILOT_SPACE.md](COPILOT_SPACE.md), and operations in [RUNBOOK.md](RUNBOOK.md).
 
 ## If localhost shows an error
-- **"This site can't be reached"**: the server is not running. Run `node server.js` again and read the message it prints.
-- **"needs Node 22.13 or newer"** (or an error about `node:sqlite`): your Node is too old. Install the current LTS from nodejs.org and open a new terminal.
-- **"address already in use"**: another program uses port 3000. Run on another port: `PORT=3001 node server.js` (Mac/Linux) or `set PORT=3001&& node server.js` (Windows), then open http://localhost:3001.
-- **Old page or odd behaviour after an update**: hard refresh with Ctrl+Shift+R.
-- **"Data file is encrypted"**: set the same `OCTO_DATA_KEY` you used before.
 
-## What works
-Eight-stage flow (intention, understanding, orchestration, decision, approval, action, verification, learning). Understanding finds missing information and constraints. Decision support lists options, consequences, risks and alternatives. Server-enforced approval gate, with two-person approval for high-risk plans in a team. Reads up to 3 https pages (SSRF-safe, SHA-256 fingerprints, quotes checked in code, evidence score). Hash-chained ledger in a database that refuses edits. Roles (owner, approver, viewer), instant revocation, cookie sessions. Email after approval. PDF export, backups, share links, memory you control, auto-delete of old cases. Languages: English, French, Spanish, Portuguese (interface labels). Offline reading of cached cases. Proof tab and investor demo (simulated alert, real verification).
+1. Check `node -v` is 22.13 or newer.
+2. Run `node server.js` from the folder that contains it, and keep that window open.
+3. If the port is busy: `PORT=3001 node server.js` (Windows: `set PORT=3001&& node server.js`).
+4. Hard refresh with Ctrl+Shift+R.
 
-## Added after an outside review (six tests)
-1. **Orchestration:** each goal is routed to a model by its kind (code, risky or complex, simple) and the route and reason are shown on the case.
-2. **Memory:** notes and cases can carry a project name. Recall searches what was stored and shows it exactly as saved; it never generates text.
-3. **Human approval:** unchanged and enforced by the server.
-4. **Execution and verification:** after reading sources you can re-check them later; email shows "accepted by the provider; delivery not confirmed".
-5. **Reality ledger:** each case shows request, recommendation, approval, action, verification and outcome in order with hash fingerprints and a chain check. It is also in the PDF.
-6. **Offline continuity:** cached cases can be read offline. New goals and notes made offline are saved on the device and sent when you reconnect, with replay protection so nothing is duplicated. Approvals and actions are deliberately not allowed offline.
-The Proof tab also shows measured operational numbers for the running server. Security audit, load testing and independent review are not done.
+## Project map
 
-## Phones, tablets and desktops
-The page adapts to any screen: a bottom tab bar and larger touch targets on phones, a wider layout on large screens, safe areas for notches, no hover effects on touch. To install it like an app: Android and desktop Chrome or Edge show an **Install app** button; on iPhone and iPad use Share, then Add to Home Screen. Test any device with Chrome: press F12, then the device icon (Ctrl+Shift+M).
+| File | Purpose |
+|---|---|
+| `server.js` | The whole server: API, approval gate, ledger, AI routing, alerts, security |
+| `public/index.html` | The app (works on all screen sizes, installable) |
+| `netguard.js` | Decides which web addresses are safe to read |
+| `test.js`, `fuzz.js`, `evals/run.js` | Tests, attack run, planner evaluation |
+| `rotate-key.js` | Re-encrypts data with a new key |
+| `site/` | Static investor landing page (Netlify) |
+| `DEPLOY.md`, `SECURITY.md`, `RUNBOOK.md` | Setup, security, operations |
 
-## Production hardening
-Two-step login (Team tab), automatic backups, key rotation (`rotate-key.js`), startup warnings for risky settings, gzip and caching, `/readyz`, CI tests on every push (.github/workflows/ci.yml). See SECURITY.md and RUNBOOK.md.
+---
 
-## Check that everything works on your server
-Open the Proof tab and click **Run full self-test** (owner). It runs the key functions for real on your server (plan, evidence, a real web page, blocked private addresses, email key, alert formats, PDF, ledger, backup, encryption, settings) and shows PASS or FAIL with the exact reason for each.
+<div align="center">
 
-## Live AI (optional)
-- **Free:** set `OCTO_AI_PROVIDER=openai`, `OCTO_AI_API_KEY`, `OCTO_AI_BASE_URL`, `OCTO_AI_MODEL` for Groq, Google Gemini, OpenRouter or Ollama. See DEPLOY.md.
-- **Paid:** set `ANTHROPIC_API_KEY`.
-Then open the Proof tab and click "Run service checks".
+**Founder:** Anurag Yadav · **Partner and Builder:** Dolapo Oyatomi
 
-## Email (optional)
-No domain: `BREVO_API_KEY` plus `MAIL_FROM=Name <you@gmail.com>` (verify the address in Brevo). With a domain: `RESEND_API_KEY` plus `MAIL_FROM`.
-
-## Settings
-Put them in a `.env` file next to server.js (copy `.env.example`), or in your host's Environment settings. Never commit `.env`. The full table of names, values and where to get each one is in **DEPLOY.md**.
-
-## Storage and sign-in
-SQLite (`node:sqlite`). "Erase all data" removes cases, memory and members but keeps the ledger as the audit record. Sign in with an access key; the browser then holds only an HttpOnly cookie session (12 hours) with CSRF checks.
-
-## Production
-See DEPLOY.md: Render (paid plan with a disk for real users; the free plan wipes data on restart), Netlify for the `site/` landing page only, Docker. Serve only over HTTPS and run one instance. Next steps are in COPILOT_SPACE.md.
+</div>
