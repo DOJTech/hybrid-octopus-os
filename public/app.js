@@ -49,7 +49,7 @@ pt:['Comando','Casos','Memória','Registo','Equipa','O que você quer realizar?'
 function tr(){const l=localStorage.getItem('lang')||'en',m=new Map(l==='en'?[]:K.map((k,i)=>[k,D[l][i]]));document.documentElement.lang=l;$('#lang').value=l;
  const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);for(let n;n=w.nextNode();){if(n.parentNode.closest('script,code,textarea'))continue;if(n._o===undefined)n._o=n.nodeValue;const t=n._o.trim();n.nodeValue=m.has(t)?n._o.replace(t,m.get(t)):n._o}document.querySelectorAll('[placeholder]').forEach(e=>{if(e._p===undefined)e._p=e.placeholder;const t=e._p.trim();e.placeholder=m.has(t)?m.get(t):e._p})}
 $('#lang').onchange=e=>{localStorage.setItem('lang',e.target.value);tr()};
-const load=wrap(async()=>{S.team=await api('GET','/team');S.csrf=S.team.csrf||S.csrf;if(S.team.me||(S.team.open&&!S.team.locked))S={...S,...await api('GET','/state')};else V='team';$('#ai').textContent=(S.team.ai!==undefined?S.team.ai:S.ai)?'Live AI is on':'Built-in planner (free). The owner can switch on live AI in the host settings.';render()});
+const load=wrap(async()=>{S.team=await api('GET','/team');S.csrf=S.team.csrf||S.csrf;if(S.team.me||(S.team.open&&!S.team.locked))S={...S,...await api('GET','/state')};else V='team';$('#ai').textContent=(S.team.ai!==undefined?S.team.ai:S.ai)?'Live AI is on':'';render()});
 const openLed=wrap(async()=>{if(!S.ledger){S.ledger=await api('GET','/ledger');render()}});
 const diag=wrap(async()=>{S.diag=await api('POST','/diagnostics',{});render()});
 const testAlert=wrap(async()=>{const r=await api('POST','/alerts/test',{});S.testMsg=r.duplicate?'A test alert is already waiting on the Command tab.':'Test alert created. Open the Command tab to review it.';await load()});
