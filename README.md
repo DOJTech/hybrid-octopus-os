@@ -91,6 +91,9 @@ Every variable, its value and where to get it: **[DEPLOY.md](DEPLOY.md)**. Put t
 
 Early MVP. What is **not** done: no independent security audit; one server with a single SQLite file (Postgres is the next step); free hosts erase data; free AI models write weaker plans than Claude; translations are machine-written; no customers yet. Details in [SECURITY.md](SECURITY.md), the plan for next steps in [COPILOT_SPACE.md](COPILOT_SPACE.md), and operations in [RUNBOOK.md](RUNBOOK.md).
 
+## Fits every screen
+Checked in a real browser at 7 sizes (small phone, phone, phone sideways, tablet both ways, laptop, large desktop) across all six tabs: no sideways scrolling, no cut-off text, large tap targets on touch screens, and a bottom tab bar on phones. Re-run the check with `tools/layout-check.js`.
+
 ## If localhost shows an error
 
 1. Check `node -v` is 22.13 or newer.
